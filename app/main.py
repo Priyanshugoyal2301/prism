@@ -86,7 +86,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Streaming Live RAG Engine",
-        description="Samsung PRISM GenAI Hackathon 3.0 — Theme 4",
+        description="Retrieval that starts before you finish speaking — cited answers from your own documents",
         version=cfg.app_version,
         lifespan=lifespan,
         docs_url="/api/docs",
@@ -355,7 +355,7 @@ def _minimal_console_html() -> str:
 </head>
 <body>
   <h1>🚀 Streaming Live RAG Engine</h1>
-  <p>Samsung PRISM GenAI Hackathon 3.0 · Theme 4</p>
+  <p>Retrieval that starts before you finish speaking.</p>
   <div class="status">
     <strong>API is running.</strong> Frontend demo console is building...
     <br>Use <code>POST /replay</code> with a scenario name to test the pipeline.

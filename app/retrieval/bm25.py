@@ -15,11 +15,29 @@ from app.config import get_settings
 from app.schemas import Chunk, RetrievalResult
 
 
+_STOPWORDS = {
+    "the", "a", "an", "and", "or", "for", "of", "to", "in", "on", "at",
+    "is", "are", "was", "were", "what", "when", "where", "which", "who",
+    "how", "does", "do", "did", "can", "could", "i", "me", "my", "we",
+    "you", "it", "this", "that", "with", "from", "by", "be", "been",
+}
+
+
+def _stem(token: str) -> str:
+    """Crude suffix stripping so close/closes/closing and open/opening match."""
+    for suffix in ("ing", "edly", "ed", "es", "s"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            token = token[: -len(suffix)]
+            break
+    if token.endswith("e") and len(token) > 3:
+        token = token[:-1]
+    return token
+
+
 def _tokenize(text: str) -> list[str]:
-    """Simple whitespace + punctuation tokeniser. No external dependencies."""
-    text = text.lower()
-    text = re.sub(r"[^\w\s]", " ", text)
-    return [t for t in text.split() if len(t) > 1]
+    """Whitespace tokeniser with stopwords + light stemming. No dependencies."""
+    text = re.sub(r"[^\w\s]", " ", text.lower())
+    return [_stem(t) for t in text.split() if len(t) > 1 and t not in _STOPWORDS]
 
 
 class BM25Index:
@@ -42,7 +60,12 @@ class BM25Index:
             self._index = None
             print("[BM25Index] No chunks; sparse retrieval unavailable.")
             return
-        corpus_tokens = [_tokenize(c.text) for c in chunks]
+        # Index title + heading alongside the body: users ask about "the bakery"
+        # even when the section body only says "we open at seven".
+        corpus_tokens = [
+            _tokenize(' '.join([c.metadata.get('title', '')] * 3 + [c.metadata.get('heading', '')] * 2 + [c.text]))
+            for c in chunks
+        ]
         self._index = BM25Okapi(corpus_tokens, k1=self._k1, b=self._b)
 
     def query(self, text: str, top_k: int = 20) -> list[RetrievalResult]:
