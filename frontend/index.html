@@ -797,7 +797,10 @@ function wsUrl(sessionId) {
 }
 function newSessionId() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-  return "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+    var r = Math.random() * 16 | 0;
+    return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+  });
 }
 
 /* ---------- state ---------- */
@@ -1255,7 +1258,7 @@ function fetchJSON(path, options, timeoutMs) {
   });
 }
 function refreshControls() {
-  els.streamBtn.disabled = !state.wsOpen || state.streaming;
+  els.streamBtn.disabled = state.streaming || (!state.wsOpen && !state.online);
   els.lateBtn.disabled = !state.wsOpen || state.streaming;
   els.pauseBtn.disabled = !state.streaming || voiceActive;
   /* mic stays clickable while the backend wakes so it can explain itself;
@@ -1363,7 +1366,15 @@ function connectWs() {
   try { ws = new WebSocket(wsUrl(state.sessionId)); }
   catch (e) { scheduleReconnect(); return; }
   state.ws = ws;
+  var watchdog = setTimeout(function () {
+    if (ws.readyState === 0) {
+      logEvent("socket", "connect timed out — retrying", "hot");
+      try { ws.close(); } catch (e) {}
+      if (state.ws === ws) { state.ws = null; scheduleReconnect(); }
+    }
+  }, 10000);
   ws.onopen = function () {
+    clearTimeout(watchdog);
     state.wsOpen = true; state.reconnectMs = 1000;
     logEvent("socket", "connected · session " + state.sessionId.slice(0, 8), "good");
     refreshControls(); pollHealth();
@@ -1373,11 +1384,12 @@ function connectWs() {
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
     handleWs(msg.type, msg.payload || {});
   };
-  ws.onclose = function () {
-    if (state.wsOpen) logEvent("socket", "disconnected — reconnecting with backoff", "hot");
+  ws.onclose = function (ev) {
+    clearTimeout(watchdog);
+    logEvent("socket", "closed" + (ev && ev.code ? " (" + ev.code + ")" : "") + " — reconnecting with backoff", "hot");
     state.wsOpen = false; refreshControls(); scheduleReconnect();
   };
-  ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  ws.onerror = function () { logEvent("socket", "connection error — retrying", "hot"); try { ws.close(); } catch (e) {} };
 }
 function scheduleReconnect() {
   if (state.reconnectTimer) return;
@@ -1532,7 +1544,17 @@ function beginRun(text) {
 els.streamBtn.addEventListener("click", function () {
   var text = els.question.value.trim();
   if (!text) { els.question.focus(); return; }
-  if (!state.wsOpen) { logEvent("stream", "cannot stream — socket is offline", "hot"); return; }
+  if (!state.wsOpen) {
+    logEvent("stream", "socket connecting — will stream once connected", "hot");
+    connectWs();
+    var tries = 0;
+    var waitOpen = setInterval(function () {
+      tries++;
+      if (state.wsOpen) { clearInterval(waitOpen); els.streamBtn.click(); }
+      else if (tries > 40) { clearInterval(waitOpen); logEvent("stream", "socket did not connect — check connection and retry", "hot"); }
+    }, 500);
+    return;
+  }
   beginRun(text);
   state.queue = splitChunks(text);
   state.queueIdx = 0; state.paused = false; state.streaming = true;
