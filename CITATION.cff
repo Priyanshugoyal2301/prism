@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use prism in your research or product, please cite it using the metadata below."
+title: "prism: streaming live RAG with verified citations"
+abstract: >-
+  prism is a streaming live retrieval-augmented generation engine. You speak
+  or type, retrieval starts while the question is still arriving, compound
+  questions split into parallel sub-queries, and every claim in the answer
+  carries a citation verified against its source chunk. It runs fully
+  rules-only with no LLM API key, ingests your own .txt/.md/.pdf documents,
+  and falls back WebSocket to SSE to HTTP so streaming survives restrictive
+  proxies.
+type: software
+authors:
+  - given-names: Priyanshu
+    family-names: Goyal
+repository-code: "https://github.com/Priyanshugoyal2301/prism"
+url: "https://prism-rag.onrender.com"
+license: MIT
+version: "0.1.0"
+keywords:
+  - rag
+  - retrieval-augmented-generation
+  - voice-search
+  - streaming
+  - bm25
+  - faiss
+  - fastapi
+  - websocket
+  - citations
+  - document-qa
+  - python

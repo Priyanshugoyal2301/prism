@@ -41,6 +41,7 @@ from app.schemas import (
     ReplayRequest,
     ReplayResponse,
 )
+from app.security import SecurityMiddleware
 from app.synthesis.session import get_session_store
 from app.telemetry import get_telemetry
 
@@ -57,6 +58,13 @@ async def lifespan(app: FastAPI):
     print(f"[Startup] Streaming Live RAG v{cfg.app_version}")
     print(f"[Startup] Rules-only mode: {cfg.rules_only_mode}")
     print(f"[Startup] Corpus path: {cfg.corpus_path}")
+    if cfg.auth_mode == "open":
+        print("[Startup] WARNING: AUTH_MODE=open — anyone who can reach this "
+              "server can query the corpus. Use AUTH_MODE=token + "
+              "APP_API_TOKEN for private documents or an LLM key.")
+    if "*" in cfg.cors_origins:
+        print("[Startup] WARNING: CORS_ORIGINS contains '*' — any website "
+              "can call this API from a browser.")
 
     try:
         index.build(cfg.corpus_path)
@@ -92,6 +100,11 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         redoc_url="/api/redoc",
     )
+
+    # Security: auth (token mode), rate limits, body cap, origin checks,
+    # security headers. Added before CORS so CORS stays outermost for
+    # preflight; SecurityMiddleware itself skips OPTIONS-less public paths.
+    app.add_middleware(SecurityMiddleware)
 
     # CORS
     origins = [o.strip() for o in cfg.cors_origins.split(",") if o.strip()]
@@ -129,8 +142,8 @@ def create_app() -> FastAPI:
             return await run_ask(request)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Ask error: {e}")
+        except Exception:
+            raise HTTPException(status_code=500, detail="Internal error.")
 
     @app.post("/ask/late", response_model=AskResponse, tags=["Pipeline"])
     async def ask_late(request: AskLateRequest) -> AskResponse:
@@ -139,8 +152,8 @@ def create_app() -> FastAPI:
             return await run_ask_late(request)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Ask late error: {e}")
+        except Exception:
+            raise HTTPException(status_code=500, detail="Internal error.")
 
 
     # ── SSE streaming transport ───────────────────────────────────────────
@@ -211,8 +224,8 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail=str(e))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Replay error: {e}")
+        except Exception:
+            raise HTTPException(status_code=500, detail="Internal error.")
 
     # ── Session management ────────────────────────────────────────────────
 
@@ -228,6 +241,11 @@ def create_app() -> FastAPI:
 
     @app.post("/session/{session_id}/reset", tags=["Session"])
     async def session_reset(session_id: str):
+        import uuid as _uuid
+        try:
+            _uuid.UUID(session_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="session_id must be a UUID.")
         from app.controller import get_controller
         from app.retrieval.fusion import get_retriever
 

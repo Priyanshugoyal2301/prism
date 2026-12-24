@@ -70,9 +70,9 @@ class TelemetryEventType(str, Enum):
 class ChunkEvent(BaseModel):
     """A single transcript chunk from the stream."""
     session_id: str = Field(..., description="UUID4 identifying the session")
-    chunk_id: str = Field(..., description="Monotonic chunk identifier within the session")
+    chunk_id: str = Field(..., max_length=64, description="Monotonic chunk identifier within the session")
     text: str = Field(..., max_length=2000, description="Raw transcript text of this chunk")
-    t_start_s: float = Field(..., ge=0.0, description="Timestamp (seconds) when this chunk was spoken")
+    t_start_s: float = Field(..., ge=0.0, le=86400.0, description="Timestamp (seconds) when this chunk was spoken")
     is_final: bool = Field(default=False, description="True when the utterance has ended")
 
     @field_validator("session_id")
@@ -315,8 +315,8 @@ class TelemetryEvent(BaseModel):
 
 class ReplayRequest(BaseModel):
     """Request to replay a scenario from a file or inline chunks."""
-    scenario_name: Optional[str] = None  # name of bundled scenario
-    chunks: Optional[list[ChunkEvent]] = None  # or inline chunks
+    scenario_name: Optional[str] = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    chunks: Optional[list[ChunkEvent]] = Field(default=None, max_length=200)
     speed_multiplier: float = Field(default=1.0, gt=0.0, le=100.0)
     session_id: Optional[str] = None  # if None, one is generated
 

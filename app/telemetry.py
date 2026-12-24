@@ -69,7 +69,13 @@ class TelemetryWriter:
             self._ensure_open()
             line = event.model_dump_json()
             self._log_file.write(line + "\n")
-            self._session_events[session_id].append(event)
+            events = self._session_events[session_id]
+            events.append(event)
+            del events[:-500]
+            if len(self._session_events) > 1000:
+                for stale in list(self._session_events)[:100]:
+                    if stale != session_id:
+                        del self._session_events[stale]
             self._recent.append(event)
             self._update_counters(event)
         return event
@@ -90,7 +96,13 @@ class TelemetryWriter:
         self._ensure_open()
         line = event.model_dump_json()
         self._log_file.write(line + "\n")
-        self._session_events[session_id].append(event)
+        events = self._session_events[session_id]
+        events.append(event)
+        del events[:-500]
+        if len(self._session_events) > 1000:
+            for stale in list(self._session_events)[:100]:
+                if stale != session_id:
+                    del self._session_events[stale]
         self._recent.append(event)
         self._update_counters(event)
         return event
