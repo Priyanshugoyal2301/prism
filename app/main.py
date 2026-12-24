@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,16 +32,21 @@ from app.gateway import (
     websocket_handler,
 )
 from app.retrieval.index import get_index_manager
+from app.collections import collection_token_ok, get_registry, valid_name
+from app.ingest import ingest_bytes
 from app.schemas import (
     AskLateRequest,
     AskRequest,
     AskResponse,
+    CollectionCreateRequest,
+    CollectionSelectRequest,
     HealthResponse,
     MetricsResponse,
     ReplayRequest,
     ReplayResponse,
+    UploadRequest,
 )
-from app.security import SecurityMiddleware
+from app.security import SecurityMiddleware, presented_token
 from app.synthesis.session import get_session_store
 from app.telemetry import get_telemetry
 
@@ -74,6 +79,16 @@ async def lifespan(app: FastAPI):
         print("[Startup] Running WITHOUT corpus index. Only rules-only mode will work.")
     except Exception as e:
         print(f"[Startup] ERROR building index: {e}")
+
+    try:
+        n = get_registry().load_dir(cfg.collections_dir)
+        if n:
+            print(f"[Startup] Loaded {n} named collection(s) from {cfg.collections_dir}")
+    except Exception as e:
+        print(f"[Startup] WARNING loading collections: {e}")
+    if cfg.database_url.strip():
+        print("[Startup] DATABASE_URL set: pgvector store configured "
+              "(see docs/deployment.md; in-memory index still serves BM25).")
 
     # Ensure log directory exists
     Path("logs").mkdir(exist_ok=True)
@@ -137,7 +152,8 @@ def create_app() -> FastAPI:
     # same decomposition/retrieval/verifier, one cited response.
 
     @app.post("/ask", response_model=AskResponse, tags=["Pipeline"])
-    async def ask(request: AskRequest) -> AskResponse:
+    async def ask(request: AskRequest, http_request: Request) -> AskResponse:
+        _scope_check(http_request, request.collection)
         try:
             return await run_ask(request)
         except ValueError as e:
@@ -146,7 +162,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=500, detail="Internal error.")
 
     @app.post("/ask/late", response_model=AskResponse, tags=["Pipeline"])
-    async def ask_late(request: AskLateRequest) -> AskResponse:
+    async def ask_late(request: AskLateRequest, http_request: Request) -> AskResponse:
         """Late-detail patch over HTTP when the WebSocket is blocked."""
         try:
             return await run_ask_late(request)
@@ -213,6 +229,104 @@ def create_app() -> FastAPI:
     @app.websocket("/ws/stream/{session_id}")
     async def ws_stream(websocket: WebSocket, session_id: str):
         await websocket_handler(websocket, session_id)
+
+
+    # ── Browser upload + collections ──────────────────────────────────────
+    # Uploads are base64 JSON (no multipart dependency), strictly capped,
+    # parsed in memory, and searchable only in the uploading session unless
+    # a named collection is given. In AUTH_MODE=token the global middleware
+    # already requires the token; per-collection tokens scope named ones.
+
+    def _decode_uploads(files) -> list[dict]:
+        import base64
+        import binascii
+        if len(files) > cfg.upload_max_files:
+            raise HTTPException(400, f"At most {cfg.upload_max_files} files per upload.")
+        docs, total = [], 0
+        for f in files:
+            try:
+                data = base64.b64decode(f.content_base64, validate=True)
+            except (binascii.Error, ValueError):
+                raise HTTPException(400, f"{f.name}: invalid base64 content.")
+            total += len(data)
+            if len(data) > cfg.upload_max_file_bytes:
+                raise HTTPException(413, f"{f.name}: larger than the "
+                                         f"{cfg.upload_max_file_bytes // (1024*1024)} MB per-file upload limit.")
+            if total > cfg.upload_max_total_bytes:
+                raise HTTPException(413, "Upload exceeds the total size limit.")
+            try:
+                doc = ingest_bytes(f.name, data)
+            except RuntimeError as e:
+                raise HTTPException(400, str(e))
+            if doc is None:
+                raise HTTPException(400, f"{f.name}: no readable text found.")
+            docs.append(doc)
+        return docs
+
+    def _scope_check(http_request: Request, collection: str | None) -> None:
+        if collection and not collection_token_ok(
+            collection, presented_token(http_request.headers, http_request.query_params)
+        ):
+            raise HTTPException(403, f"Token not scoped for collection '{collection}'.")
+
+    @app.post("/upload", tags=["Collections"])
+    async def upload(request: UploadRequest, http_request: Request):
+        _scope_check(http_request, request.collection)
+        docs = _decode_uploads(request.files)
+        registry = get_registry()
+        try:
+            if request.collection:
+                if not valid_name(request.collection):
+                    raise HTTPException(400, "Invalid collection name.")
+                col = registry.add_docs(request.collection, docs)
+                registry.select(request.session_id, request.collection)
+            else:
+                col = registry.set_session_docs(request.session_id, docs, append=request.append)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        get_retriever_clear(request.session_id)
+        return {"status": "indexed", "collection": col.name,
+                "documents": col.documents, "chunks": len(col.chunks),
+                "ephemeral": col.ephemeral,
+                "note": "Searchable in this session now — ask by voice or text."}
+
+    @app.post("/upload/clear", tags=["Collections"])
+    async def upload_clear(request: CollectionSelectRequest):
+        get_registry().clear_session(request.session_id)
+        get_retriever_clear(request.session_id)
+        return {"status": "cleared", "collection": "default"}
+
+    @app.get("/collections", tags=["Collections"])
+    async def list_collections(session_id: str | None = None):
+        registry = get_registry()
+        return {"collections": [{"name": "default", "documents": None,
+                                  "chunks": len(get_index_manager().chunks),
+                                  "ephemeral": False}] + registry.list_named(),
+                "selected": registry.selected_name(session_id) if session_id else "default"}
+
+    @app.post("/collections", tags=["Collections"])
+    async def create_collection(request: CollectionCreateRequest, http_request: Request):
+        _scope_check(http_request, request.name)
+        docs = _decode_uploads(request.files) if request.files else []
+        try:
+            col = get_registry().create(request.name, docs)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"status": "created", **col.info()}
+
+    @app.post("/collections/select", tags=["Collections"])
+    async def select_collection(request: CollectionSelectRequest, http_request: Request):
+        _scope_check(http_request, request.collection)
+        try:
+            selected = get_registry().select(request.session_id, request.collection)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        get_retriever_clear(request.session_id)
+        return {"status": "selected", "collection": selected}
+
+    def get_retriever_clear(session_id: str) -> None:
+        from app.retrieval.fusion import get_retriever
+        get_retriever().clear_session_cache(session_id)
 
     # ── Replay ────────────────────────────────────────────────────────────
 

@@ -89,3 +89,15 @@ For anything beyond localhost / a trusted LAN:
 
 Please follow [../SECURITY.md](../SECURITY.md) — report privately rather
 than opening a public issue with exploit details.
+
+
+## Browser uploads & collections
+
+Uploads are parsed in memory (txt/md/pdf/docx/html, strict count/size
+caps, filename never used as a path, docx zip-bomb guards, HTML
+script/style stripped) and indexed as an ephemeral corpus bound to the
+uploading session — never merged into the shared demo corpus, never
+written to disk, dropped on clear. Named collections can be scoped with
+`COLLECTION_TOKENS`; in `AUTH_MODE=token` uploads and collection routes
+require the token like every other non-public route. This is
+shared-secret scoping, not per-user accounts/ACLs.

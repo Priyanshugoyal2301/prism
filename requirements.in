@@ -2,18 +2,18 @@
 # Run: pip-compile requirements.in -o requirements.lock
 
 # Web framework
-fastapi>=0.111.0
-uvicorn[standard]>=0.30.0
+fastapi>=0.168.4
+uvicorn[standard]>=0.58.0
 websockets>=12.0
 
 # Data validation
-pydantic>=2.7.0
+pydantic>=2.14.4
 pydantic-settings>=2.3.0
 
 # Retrieval
 rank-bm25>=0.2.2
-sentence-transformers>=3.0.0
-faiss-cpu>=1.8.0
+sentence-transformers>=6.3.0
+faiss-cpu>=1.16.1
 numpy>=1.26.0
 
 # HTTP client (for LLM API)
@@ -28,3 +28,8 @@ typing-extensions>=4.11.0
 # Security scanning (dev only)
 # pip-audit
 # gitleaks (external binary, not pip)
+
+# Optional persistent vector store (only when DATABASE_URL is set)
+# psycopg[binary]>=3.2
+# Optional PDF ingest
+# pypdf>=5.0

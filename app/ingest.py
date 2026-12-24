@@ -4,8 +4,8 @@ Usage:
     python -m app.ingest <folder-or-file> [--out data/corpus/custom_corpus.json]
                                           [--chunk-words 300] [--overlap-words 40]
 
-Supports .txt, .md/.markdown and .pdf (PDF needs the optional ``pypdf``
-package: ``pip install pypdf``). Output is a JSON list in the corpus schema
+Supports .txt, .md/.markdown, .pdf (optional ``pypdf``), .docx and .html
+(the last two with the standard library only). Output is a JSON list in the corpus schema
 the server already loads::
 
     [{"doc_id": "Doc_my_notes", "title": "My Notes",
@@ -19,12 +19,16 @@ Then point the server at it (file or folder both work)::
 from __future__ import annotations
 
 import argparse
+import io
 import json
+import zipfile
+from html.parser import HTMLParser
+from xml.etree import ElementTree
 import re
 import sys
 from pathlib import Path
 
-SUPPORTED = {".txt", ".md", ".markdown", ".pdf"}
+SUPPORTED = {".txt", ".md", ".markdown", ".pdf", ".docx", ".html", ".htm"}
 MAX_FILE_BYTES = 20 * 1024 * 1024   # per file
 MAX_FILES = 1000
 MAX_PDF_PAGES = 500
@@ -92,7 +96,7 @@ def _sections_from_markdown(text: str) -> tuple[str | None, list[tuple[str, str]
     return title, sections
 
 
-def read_pdf(path: Path) -> str:
+def read_pdf(path: Path, data: bytes | None = None) -> str:
     try:
         from pypdf import PdfReader
     except ImportError:
@@ -100,7 +104,7 @@ def read_pdf(path: Path) -> str:
             f"{path.name}: PDF support needs the optional pypdf package — "
             "install it with `pip install pypdf`, or convert the PDF to .txt/.md first."
         ) from None
-    reader = PdfReader(str(path))
+    reader = PdfReader(io.BytesIO(data) if data is not None else str(path))
     if len(reader.pages) > MAX_PDF_PAGES:
         raise RuntimeError(f"{path.name}: {len(reader.pages)} pages exceeds the {MAX_PDF_PAGES}-page ingest limit.")
     pages = []
@@ -111,34 +115,96 @@ def read_pdf(path: Path) -> str:
     return "\n\n".join(pages)
 
 
-def ingest_file(path: Path, chunk_words: int, overlap_words: int) -> dict | None:
-    suffix = path.suffix.lower()
-    if suffix == ".pdf":
-        text = read_pdf(path)
-        title, raw_sections = None, _sections_from_markdown(text)[1]
-    elif suffix in (".md", ".markdown"):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        title, raw_sections = _sections_from_markdown(text)
-    elif suffix == ".txt":
-        text = path.read_text(encoding="utf-8", errors="replace")
-        title, raw_sections = None, [("Content", text)]
-    else:
-        return None
+class _HTMLText(HTMLParser):
+    """Extract title/headings/paragraphs; scripts and styles are dropped."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.title=None; self.blocks=[]; self._tag=None; self._buf=[]; self._skip=0
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script","style","noscript"): self._skip+=1
+        elif tag in ("title","h1","h2","h3","p","li","blockquote","pre","td","th"):
+            self._tag=tag; self._buf=[]
+        elif tag=="br" and self._tag: self._buf.append(" ")
+    def handle_endtag(self, tag):
+        if tag in ("script","style","noscript"):
+            self._skip=max(0,self._skip-1); return
+        if tag==self._tag:
+            text=re.sub(r"\s+"," ","".join(self._buf)).strip()
+            if text:
+                if tag=="title": self.title=text
+                elif tag in ("h1","h2","h3"): self.blocks.append(f"## {text}")
+                else: self.blocks.append(text)
+            self._tag=None; self._buf=[]
+    def handle_data(self, data):
+        if not self._skip and self._tag: self._buf.append(data)
 
-    sections = []
-    for heading, body in raw_sections:
-        for piece in chunk_text(body, chunk_words, overlap_words):
-            sections.append(
-                {"id": f"§{len(sections) + 1}", "heading": heading, "body": piece}
-            )
-    if not sections:
+def read_html(data: bytes) -> tuple[str | None, str]:
+    parser=_HTMLText(); parser.feed(data.decode("utf-8",errors="replace")); parser.close()
+    return parser.title, "\n\n".join(parser.blocks)
+
+def read_docx(data: bytes, name: str = "document.docx") -> tuple[str | None, str]:
+    """DOCX is a zip of XML; parse word/document.xml with stdlib only.
+    Guards against zip bombs via member count / uncompressed size caps."""
+    try:
+        zf=zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise RuntimeError(f"{name}: not a valid .docx file.") from None
+    infos=zf.infolist()
+    if len(infos)>2000 or sum(i.file_size for i in infos)>100*1024*1024:
+        raise RuntimeError(f"{name}: .docx archive too large to ingest safely.")
+    try:
+        xml=zf.read("word/document.xml")
+    except KeyError:
+        raise RuntimeError(f"{name}: .docx has no word/document.xml.") from None
+    if len(xml)>50*1024*1024:
+        raise RuntimeError(f"{name}: .docx document.xml too large.")
+    root=ElementTree.fromstring(xml)
+    ns="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    title=None; blocks=[]
+    for para in root.iter(f"{ns}p"):
+        style=""
+        ppr=para.find(f"{ns}pPr")
+        if ppr is not None:
+            st=ppr.find(f"{ns}pStyle")
+            if st is not None: style=st.get(f"{ns}val","") or ""
+        text="".join(n.text or "" for n in para.iter(f"{ns}t")).strip()
+        if not text: continue
+        if style.lower().startswith(("heading","title")):
+            if title is None: title=text
+            blocks.append(f"## {text}")
+        else: blocks.append(text)
+    return title, "\n\n".join(blocks)
+
+def ingest_bytes(name: str, data: bytes, chunk_words: int = 300, overlap_words: int = 40) -> dict | None:
+    """Ingest one uploaded/in-memory file. Filename is never used as a path."""
+    safe_name=Path(name.replace("\\","/")).name or "document"
+    suffix=Path(safe_name).suffix.lower()
+    if suffix not in SUPPORTED:
+        raise RuntimeError(f"{safe_name}: unsupported type {suffix or '(none)'}; use txt, md, pdf, docx or html.")
+    if suffix==".pdf":
+        text=read_pdf(Path(safe_name), data); title,raw=_sections_from_markdown(text)
+    elif suffix==".docx":
+        title,text=read_docx(data,safe_name); _,raw=_sections_from_markdown(text)
+    elif suffix in (".html",".htm"):
+        title,text=read_html(data); _,raw=_sections_from_markdown(text)
+    elif suffix in (".md",".markdown"):
+        title,raw=_sections_from_markdown(data.decode("utf-8",errors="replace"))
+    else:
+        title,raw=None,[("Content",data.decode("utf-8",errors="replace"))]
+    sections=[]
+    for heading,body in raw:
+        for piece in chunk_text(body,chunk_words,overlap_words):
+            sections.append({"id":f"§{len(sections)+1}","heading":heading,"body":piece})
+    if not sections: return None
+    stem=Path(safe_name).stem
+    return {"doc_id":f"Doc_{slugify(stem)}","title":title or stem.replace("_"," ").replace("-"," ").title(),
+            "sections":sections,"metadata":{"source_file":safe_name}}
+
+
+def ingest_file(path: Path, chunk_words: int, overlap_words: int) -> dict | None:
+    if path.suffix.lower() not in SUPPORTED:
         return None
-    return {
-        "doc_id": f"Doc_{slugify(path.stem)}",
-        "title": title or path.stem.replace("_", " ").replace("-", " ").title(),
-        "sections": sections,
-        "metadata": {"source_file": path.name},
-    }
+    return ingest_bytes(path.name, path.read_bytes(), chunk_words, overlap_words)
 
 
 def ingest_path(source: Path, chunk_words: int = 300, overlap_words: int = 40) -> list[dict]:
@@ -177,13 +243,14 @@ def ingest_path(source: Path, chunk_words: int = 300, overlap_words: int = 40) -
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="python -m app.ingest",
-        description="Turn a folder of .txt/.md/.pdf files into a prism corpus.",
+        description="Turn a folder of .txt/.md/.pdf/.docx/.html files into a prism corpus.",
     )
     ap.add_argument("source", help="Folder (searched recursively) or single file")
     ap.add_argument("--out", default="data/corpus/custom_corpus.json",
                     help="Output corpus JSON (default: %(default)s)")
     ap.add_argument("--chunk-words", type=int, default=300)
     ap.add_argument("--overlap-words", type=int, default=40)
+    ap.add_argument("--collection", default=None, help="Write as named collection data/collections/<name>.json")
     args = ap.parse_args(argv)
     if not (50 <= args.chunk_words <= 2000) or args.overlap_words < 0:
         ap.error("--chunk-words must be 50-2000 and --overlap-words >= 0")
@@ -195,9 +262,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 1
     if not docs:
-        print("error: no readable .txt/.md/.pdf documents found", file=sys.stderr)
+        print("error: no readable documents found (txt/md/pdf/docx/html)", file=sys.stderr)
         return 1
-    out = Path(args.out)
+    out = Path("data/collections") / f"{args.collection}.json" if args.collection else Path(args.out)
+    if args.collection and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.collection):
+        ap.error("--collection must be 1-64 chars: letters, digits, - or _")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(docs, ensure_ascii=False, indent=1), encoding="utf-8")
     chunks = sum(len(d["sections"]) for d in docs)

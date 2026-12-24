@@ -140,3 +140,15 @@ CORS_ORIGINS=https://docs.example.com
 LOG_TEXT=false
 DEBUG_ADMIN=false
 ```
+
+
+## Collections, upload, vector store
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COLLECTIONS_DIR` | `data/collections` | Named collection JSON files loaded at startup |
+| `COLLECTION_TOKENS` | _(blank)_ | `name:token,...` per-collection shared secrets; admin token always works |
+| `DATABASE_URL` | _(blank)_ | Postgres+pgvector store; blank = in-memory index |
+| `UPLOAD_MAX_FILES` | `10` | Files per browser upload |
+| `UPLOAD_MAX_FILE_BYTES` | `2097152` | Per-file upload cap (2 MB) |
+| `UPLOAD_MAX_TOTAL_BYTES` | `8388608` | Total upload cap (8 MB) |

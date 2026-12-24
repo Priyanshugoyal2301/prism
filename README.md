@@ -1,10 +1,9 @@
 <p align="center"><img src="docs/assets/hero.svg" alt="prism — speak, the beam splits to your documents, a cited answer comes back" width="960"></p>
 
 <p align="center">
-  <a href="https://github.com/Priyanshugoyal2301/prism/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Priyanshugoyal2301/prism/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="93 tests" src="https://img.shields.io/badge/tests-93%20passing-brightgreen">
+  <img alt="100 tests" src="https://img.shields.io/badge/tests-100%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -13,7 +12,8 @@
 # prism — talk to your documents, get cited answers
 
 **prism is a streaming live RAG engine.** Point it at a folder of your own
-documents (`.txt`, `.md`, `.pdf`), then ask by voice or text. Retrieval starts
+documents (`.txt`, `.md`, `.pdf`, `.docx`, `.html`) — or drag-and-drop
+them straight into the console — then ask by voice or text. Retrieval starts
 *while you are still speaking*, compound questions split into parallel
 searches, and every claim in the answer carries a citation you can check —
 `Your doc · Section 2`, not a made-up source.
@@ -25,6 +25,8 @@ searches, and every claim in the answer carries a citation you can check —
   extractive, cited answers. Add a key only if you want LLM-written prose.
 - **Your documents stay yours.** Self-host with one Docker command; the
   corpus is a local JSON file you generate.
+
+<p align="center"><img src="docs/assets/demo.gif" alt="Animated demo: you speak, retrieval starts mid-sentence, document cards land, every claim cited" width="860"></p>
 
 > **Topics:** `rag` · `retrieval-augmented-generation` · `voice-search` ·
 > `streaming` · `bm25` · `faiss` · `fastapi` · `websocket` · `citations` ·
@@ -39,6 +41,8 @@ searches, and every claim in the answer carries a citation you can check —
   - [Local (demo corpus)](#option-b--local-demo-corpus)
   - [Your own documents in 3 steps](#option-c--your-own-documents-in-3-steps)
 - [Voice, live](#voice-live)
+- [Your documents, in the browser](#your-documents-in-the-browser)
+- [Collections & scale](#collections--scale)
 - [How it works](#how-it-works)
 - [Honest numbers](#honest-numbers)
 - [API](#api)
@@ -81,7 +85,8 @@ can verify:
 | 📌 **Verified citations** | Each claim is checked against the chunk it cites. Unsupported claims are dropped or flagged uncertain; a citation to a document that does not exist can never pass. |
 | ✏️ **Late-detail patching** | "Actually, 45 people, vegetarian only" patches only the affected claim and shows the diff — no full restart. |
 | 🔍 **Hybrid retrieval** | BM25 keyword search always on; dense search (BGE-small embeddings + FAISS) joins automatically when installed, fused with Reciprocal Rank Fusion. |
-| 📂 **Bring your own documents** | `python -m app.ingest my_docs/` turns `.txt` / `.md` / `.pdf` files into a corpus, headings kept as citable sections. |
+| 📂 **Bring your own documents** | Drag-and-drop into the console, or `python -m app.ingest my_docs/` for `.txt` / `.md` / `.pdf` / `.docx` / `.html`, headings kept as citable sections. |
+| 🗂️ **Collections** | Named corpora (`--collection handbook`) selectable per session, with optional per-collection tokens; browser uploads stay ephemeral to your session. |
 | 🔑 **Zero-key mode** | No LLM key → extractive, rules-only answers with the same citations. With a key (OpenAI-compatible or Gemini) you get LLM synthesis on top. |
 | 🛟 **Transport fallbacks** | WebSocket → Server-Sent Events → plain HTTP. Proxies and extensions that block socket upgrades don't kill the demo; a diagnostics line shows which transport carried your answer. |
 | 📊 **Telemetry & metrics** | Every pipeline stage emits a structured event; `GET /metrics` aggregates turns, latency, cache hits and citation violations. |
@@ -154,6 +159,41 @@ Prefer `make`? `make run`, `make ingest DOCS=my_folder`, `make demo`,
 No microphone or an unsupported browser? Typing works identically; the same
 pipeline streams over the same transports.
 
+## Your documents, in the browser
+
+Open the console and **drag files onto the dropzone** (or click to choose):
+`.txt`, `.md`, `.pdf`, `.docx`, `.html`, up to 10 files / 2 MB each. They are
+parsed and indexed in memory as an **ephemeral corpus for your session
+only** — other visitors keep searching the demo corpus, nothing is written
+to disk, and **Clear my documents** drops them instantly. Then ask by voice
+or text; answers cite your files. On a token-protected deployment the same
+`APP_API_TOKEN` gates uploads.
+
+## Collections & scale
+
+Named corpora for teams and topics:
+
+```bash
+python -m app.ingest handbook_docs/ --collection handbook   # data/collections/handbook.json
+python -m app.collections list
+# restart the server; clients select per session:
+curl -s localhost:8000/collections/select -H 'Content-Type: application/json' \
+  -d '{"session_id": "<uuid>", "collection": "handbook"}'
+```
+
+Or create/select over the API (`GET/POST /collections`,
+`POST /collections/select`, `collection` field on `/ask`). Optional
+per-collection shared secrets via `COLLECTION_TOKENS=handbook:<token>`
+(the admin `APP_API_TOKEN` always works). This is shared-secret scoping,
+not user accounts — see [docs/security.md](docs/security.md).
+
+Past ~50k chunks or across instances, an optional **pgvector** store ships
+in-repo: set `DATABASE_URL`, apply `app/retrieval/pgvector_schema.sql`,
+`pip install 'psycopg[binary]'`. Unset, prism uses the in-memory index
+exactly as before. Honest status: adapter + schema + mocked tests are in
+the repo; it has not been load-tested against live Postgres in CI yet —
+stage it before trusting it. Details: [docs/deployment.md](docs/deployment.md).
+
 ## How it works
 
 <p align="center"><img src="docs/assets/architecture.svg" alt="prism architecture: transcript stream → retrieval controller → decomposer → hybrid retrieval → verified synthesis" width="960"></p>
@@ -203,6 +243,10 @@ Interactive docs at `GET /api/docs` (OpenAPI) on any running instance.
 | `POST /replay` | Replay a bundled scenario (or inline chunks) through the pipeline |
 | `GET /scenarios` | List bundled replay scenarios |
 | `GET /metrics` | Aggregate turns, latency, cache-hit rate, citation violations |
+| `POST /upload` | Index browser-uploaded files for this session (or a named collection) |
+| `POST /upload/clear` | Drop this session's uploaded documents |
+| `GET` / `POST /collections` | List / create named collections |
+| `POST /collections/select` | Select a collection for a session |
 | `POST /session/{session_id}/reset` | Clear a session's state |
 | `GET /session/{session_id}/state` | Session state (debug only — requires `DEBUG_ADMIN=true`) |
 
@@ -223,6 +267,9 @@ actually touch:
 | Variable | Default | What it does |
 |---|---|---|
 | `CORPUS_PATH` | `data/corpus` | Corpus file or folder to serve |
+| `COLLECTIONS_DIR` | `data/collections` | Named collections loaded at startup |
+| `COLLECTION_TOKENS` | _(blank)_ | Optional `name:token,...` per-collection secrets |
+| `DATABASE_URL` | _(blank)_ | Optional pgvector store; blank = in-memory index |
 | `LLM_API_KEY` | _(blank)_ | Blank = rules-only extractive answers |
 | `LLM_PROVIDER` | `openai` | `openai` (any OpenAI-compatible base URL) or `gemini` |
 | `LLM_BASE_URL` | `https://api.openai.com/v1` | Point at Groq, Ollama, etc. for other providers |
@@ -259,6 +306,7 @@ the hardening checklist.
 | [docs/security.md](docs/security.md) | Threat model, what's enforced, hardening checklist |
 | [docs/faq.md](docs/faq.md) | Common questions |
 | [docs/roadmap.md](docs/roadmap.md) | What's done, what's next |
+| [docs/github-settings.md](docs/github-settings.md) | Owner click-guide: About, topics, branch protection, security toggles |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup and ground rules |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 
@@ -273,7 +321,7 @@ other browser gets the full text experience.
 
 **How big a corpus can it handle?** The demo is 642 chunks and searches in
 under a millisecond. The index is in-memory; corpora past ~50k chunks are
-where a persistent vector store (roadmap) starts to matter.
+where the optional pgvector store starts to matter.
 
 **Can it read PDFs?** Yes — `pip install pypdf`, then ingest as usual.
 Scanned-image PDFs have no extractable text and will be skipped.
@@ -294,13 +342,14 @@ More: [docs/faq.md](docs/faq.md).
 
 ## Roadmap
 
-- [x] Own-documents ingestion (txt/md/pdf) with one-command quickstart
+- [x] Own-documents ingestion (txt/md/pdf/docx/html) with one-command quickstart
 - [x] Live voice retrieval, late-detail patching, transport fallbacks
-- [ ] Browser upload for documents (drag-and-drop, no CLI)
-- [ ] Persistent vector store option (pgvector) for corpora past ~50k chunks
-- [ ] More ingest formats (docx, html, Notion/Confluence export)
-- [ ] Multi-corpus / per-user collections with access control
-- [ ] Demo GIF + hosted playground with sample corpora
+- [x] Browser upload for documents (drag-and-drop, session-ephemeral, no CLI)
+- [x] Named collections with per-collection token scoping
+- [x] Demo GIF (animated walkthrough above)
+- [ ] pgvector load-tested at 50k+ chunks (adapter + schema shipped; staging proof pending)
+- [ ] Notion/Confluence export ingest, per-user accounts & ACLs
+- [ ] Hosted playground with sample corpora (no free-tier wake wait)
 
 Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
@@ -308,7 +357,7 @@ Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
 Small, focused pull requests are the fastest to merge. The ground rules in
 one line each: citations are sacred, degrade don't die, honest numbers, no
-secrets in the repo. Setup, tests (83 of them — `pytest -q`) and the full
+secrets in the repo. Setup, tests (100 of them — `pytest -q`) and the full
 rules: [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature ideas use
 the [issue templates](https://github.com/Priyanshugoyal2301/prism/issues/new/choose).
 

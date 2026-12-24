@@ -25,6 +25,7 @@ from app.controller import get_controller
 from app.decomposer import MultiIntentDecomposer
 from app.llm import get_llm_client
 from app.retrieval.fusion import get_retriever
+from app.collections import get_registry
 from app.retrieval.index import get_index_manager
 from app.schemas import (
     AnswerDiff,
@@ -65,6 +66,7 @@ class PipelineOrchestrator:
         self._synth = GroundedSynthesiser(llm)
         self._tel = get_telemetry()
         self._index = get_index_manager()
+        self._active_index = self._index
 
     async def process_chunk(
         self,
@@ -77,6 +79,8 @@ class PipelineOrchestrator:
         Returns a TurnRecord only when synthesis completes (is_final=True or multi-intent).
         """
         cfg = get_settings()
+        # Uploaded/named collection for this session, else the default corpus.
+        self._active_index = get_registry().index_for_session(chunk.session_id)
         t_chunk_received = time.time()
 
         # Append to session buffer
@@ -92,7 +96,7 @@ class PipelineOrchestrator:
         )
 
         # Get dense index (for R2 embedding drift, optional)
-        dense_index = self._index.dense if self._index.is_loaded else None
+        dense_index = self._active_index.dense if self._active_index.is_loaded else None
 
         # Controller decision
         has_prior_answer = session.answer_version > 0
@@ -186,7 +190,7 @@ class PipelineOrchestrator:
         cfg = get_settings()
         t0_pipeline = time.perf_counter()
         retrieval_events: list[RetrievalEvent] = []
-        dense_index = self._index.dense if self._index.is_loaded else None
+        dense_index = self._active_index.dense if self._active_index.is_loaded else None
 
         # 1. Decompose
         prior_sq_texts = [sq.text for sq in session.sub_queries.values()]
@@ -212,7 +216,7 @@ class PipelineOrchestrator:
             sub_queries_to_retrieve = decomp.sub_queries
 
         # 3. Parallel retrieval (asyncio.gather)
-        if self._index.is_loaded:
+        if self._active_index.is_loaded:
             retrieval_tasks = [
                 self._retrieve_one(
                     session_id=chunk.session_id,
@@ -357,8 +361,8 @@ class PipelineOrchestrator:
             session_id=session_id,
             sub_query_id=sub_query.sub_query_id,
             query=sub_query.text,
-            bm25_index=self._index.bm25,
-            dense_index=self._index.dense,
+            bm25_index=self._active_index.bm25,
+            dense_index=self._active_index.dense,
         )
         sub_query.status = "done" if result.hits else "no_evidence"
 
@@ -514,6 +518,8 @@ async def run_ask(request: AskRequest, emit=None) -> AskResponse:
     t_start = time.perf_counter()
     session_id = request.session_id or str(uuid.uuid4())
 
+    if request.collection:
+        get_registry().select(session_id, request.collection)
     store = get_session_store()
     store.reset(session_id)
     session = store.get_or_create(session_id)
@@ -646,6 +652,8 @@ async def run_ask_late(request: AskLateRequest, emit=None) -> AskResponse:
     """
     t_start = time.perf_counter()
     session_id = request.session_id or str(uuid.uuid4())
+    if request.collection:
+        get_registry().select(session_id, request.collection)
     store = get_session_store()
     session = store.get_or_create(session_id)
     orchestrator = PipelineOrchestrator()

@@ -339,6 +339,7 @@ class AskRequest(BaseModel):
 
     question: str = Field(..., min_length=1, max_length=2000)
     session_id: Optional[str] = None
+    collection: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("question")
     @classmethod
@@ -373,6 +374,7 @@ class AskLateRequest(BaseModel):
     late_detail: str = Field(..., min_length=1, max_length=2000)
     question: Optional[str] = Field(default=None, max_length=2000)
     session_id: Optional[str] = None
+    collection: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("late_detail")
     @classmethod
@@ -464,3 +466,39 @@ class WSMessage(BaseModel):
     type: str
     session_id: str
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class UploadFileIn(BaseModel):
+    """One browser-uploaded file, base64-encoded (no multipart dependency,
+    strict size/type limits enforced server-side in app/main.py)."""
+    name: str = Field(..., min_length=1, max_length=255)
+    content_base64: str = Field(..., min_length=1, max_length=4_000_000)
+
+
+class UploadRequest(BaseModel):
+    session_id: str
+    files: list[UploadFileIn] = Field(..., min_length=1, max_length=20)
+    collection: Optional[str] = Field(default=None, max_length=80)
+    append: bool = False
+
+    @field_validator("session_id")
+    @classmethod
+    def _sid(cls, v: str) -> str:
+        uuid.UUID(v)
+        return v
+
+
+class CollectionCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    files: list[UploadFileIn] = Field(default_factory=list, max_length=20)
+
+
+class CollectionSelectRequest(BaseModel):
+    session_id: str
+    collection: str = Field(..., min_length=1, max_length=80)
+
+    @field_validator("session_id")
+    @classmethod
+    def _sid(cls, v: str) -> str:
+        uuid.UUID(v)
+        return v

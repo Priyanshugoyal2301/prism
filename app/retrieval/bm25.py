@@ -100,4 +100,20 @@ class BM25Index:
                 dense_score=0.0,
                 rrf_score=0.0,
             ))
-        return results
+        if results or len(self._chunks) >= 50:
+            return results
+        # Tiny corpora (a single uploaded document): BM25 IDF collapses to
+        # ~0 for terms in every chunk, so every score is <= 0 and search
+        # would return nothing. Fall back to plain token overlap.
+        q = set(query_tokens)
+        scored = []
+        for chunk in self._chunks:
+            hay = set(_tokenize(' '.join([chunk.metadata.get('title', ''),
+                                           chunk.metadata.get('heading', ''),
+                                           chunk.text])))
+            overlap = len(q & hay)
+            if overlap:
+                scored.append((overlap / len(q), chunk))
+        scored.sort(key=lambda s: s[0], reverse=True)
+        return [RetrievalResult(chunk=c, bm25_score=float(s))
+                for s, c in scored[:top_k]]

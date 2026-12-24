@@ -4,21 +4,21 @@
 # Last updated: 2026-09-21
 
 # Web framework
-fastapi==0.136.3
-uvicorn[standard]==0.47.0
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
 websockets==16.0
-starlette==1.0.0
+starlette==1.11.2
 
 # Data validation
-pydantic==2.13.4
+pydantic==2.14.4
 pydantic-settings==2.14.2
-pydantic_core==2.46.4
+pydantic_core==2.50.5
 
 # Retrieval
 rank-bm25==0.2.2
-sentence-transformers==6.1.0
+sentence-transformers==6.3.0
 transformers==5.17.0
-faiss-cpu==1.15.1
+faiss-cpu==1.16.1
 numpy==2.2.6
 
 # HTTP client (LLM API)

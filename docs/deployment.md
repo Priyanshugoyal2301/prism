@@ -115,3 +115,23 @@ count it built.
 Pull, rebuild, restart. The corpus JSON and your `.env` are untouched by
 code updates; re-run `python -m app.ingest` only when your source documents
 change. Release notes: [../CHANGELOG.md](../CHANGELOG.md).
+
+
+## Optional: pgvector persistent store
+
+For corpora past ~50k chunks or multi-instance deployments:
+
+```bash
+pip install 'psycopg[binary]'
+psql "$DATABASE_URL" -f app/retrieval/pgvector_schema.sql
+DATABASE_URL=postgresql://user:pass@host/db uvicorn app.main:app --port 8000
+```
+
+The adapter (`app/retrieval/pgvector.py`) upserts chunks+embeddings by
+`(collection, chunk_id)` and answers dense kNN with HNSW cosine search;
+BM25 stays in-process and RRF fusion is unchanged. With `DATABASE_URL`
+unset, prism uses the in-memory index exactly as before — the right
+default on free-tier hosting. **Honest status:** schema, adapter and
+mocked unit tests ship in-repo; it has not been load-tested against a
+live Postgres in CI, so stage it (index build time, recall, latency at
+your corpus size) before relying on it in production.

@@ -23,7 +23,7 @@ from app.config import get_settings
 
 PUBLIC_PATHS = {"/", "/health"}
 # Routes that run the pipeline (compute / LLM spend) get rate limited.
-RATE_LIMITED_PREFIXES = ("/ask", "/replay", "/session")
+RATE_LIMITED_PREFIXES = ("/ask", "/replay", "/session", "/upload", "/collections")
 
 # The demo console is a single self-contained page with inline script/style
 # and Google Fonts; CSP is as tight as that allows. connect-src 'self'
@@ -52,7 +52,7 @@ SECURITY_HEADERS = {
 }
 
 
-def _presented_token(headers, query_params) -> str:
+def presented_token(headers, query_params) -> str:
     auth = headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
@@ -72,7 +72,7 @@ def token_ok(headers, query_params) -> bool:
     expected = cfg.app_api_token.strip()
     if not expected:
         return False  # fail closed: token mode without a token
-    presented = _presented_token(headers, query_params)
+    presented = presented_token(headers, query_params)
     return bool(presented) and hmac.compare_digest(presented, expected)
 
 
@@ -128,7 +128,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         # Body-size cap before parsing (content-length is advisory; the
         # schema field caps are the second line of defence).
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > cfg.max_request_bytes:
+        # Uploads carry base64 files; they get their own (still strict) cap.
+        cap = (int(cfg.upload_max_total_bytes * 1.4) + 65536
+               if path.startswith(("/upload", "/collections"))
+               else cfg.max_request_bytes)
+        if length and length.isdigit() and int(length) > cap:
             return self._deny(413, "Request body too large.")
 
         if path not in PUBLIC_PATHS:

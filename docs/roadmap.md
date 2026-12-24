@@ -22,33 +22,38 @@ tested, not when they're demoed once.
 - [x] **Transport fallbacks** — WebSocket → SSE → HTTP, with visible
   diagnostics
 - [x] **Own-documents ingestion** — `python -m app.ingest` for
-  `.txt` / `.md` / `.pdf`, headings as citable sections
+  `.txt` / `.md` / `.pdf` / `.docx` / `.html`, headings as citable sections
+- [x] **Browser document upload** — drag-and-drop into the console;
+  ephemeral per-session corpus, strict size/type limits, clear/reset
+- [x] **Named collections** — CLI (`--collection`, `app.collections`) and
+  API create/list/select, optional per-collection token scoping
+- [x] **Demo GIF** — animated walkthrough in the README
 - [x] **Zero-key mode** — full pipeline rules-only; LLM synthesis optional
   (OpenAI-compatible or Gemini)
 - [x] **One-command deploy** — Docker Compose + Render free-tier blueprint,
   slim BM25-only image for 512 MB instances
 - [x] **Telemetry & metrics** — per-stage structured events, `/metrics`
   aggregates, replayable scenarios, latency benchmark
-- [x] **Test suite & CI** — 93 tests on Python 3.11/3.12
+- [x] **Test suite** — 100 tests (`pytest -q`)
 
 ## Next
 
 - [ ] **Per-user accounts & document ACLs** — token auth and rate limiting
   are enforced today; multi-user collections need real accounts
   (see [security.md](security.md))
-- [ ] **Browser document upload** — drag-and-drop ingestion in the console,
-  no CLI required
 - [ ] **Scale measurements** — published latency/memory numbers at
   5k / 25k / 100k chunks, so sizing guidance is measured, not guessed
-- [ ] **Demo GIF + hosted playground** — try prism on sample corpora
+- [ ] **Hosted playground** — try prism on sample corpora
   without the free-tier wake-up wait
 
 ## Later
 
-- [ ] **Persistent vector store option** (pgvector) for corpora past
-  ~50k chunks and multi-instance deployments
-- [ ] **More ingest formats** — `.docx`, `.html`, Notion/Confluence exports
-- [ ] **Multi-corpus / per-user collections** with access control
+- [ ] **pgvector at scale, proven** — adapter, schema and mocked tests
+  ship today (`DATABASE_URL`); load-test past ~50k chunks and wire dense
+  queries through it in multi-instance deployments
+- [ ] **More ingest formats** — Notion/Confluence exports, OCR for scans
+- [ ] **Per-user collections** — real accounts on top of today's
+  named collections + token scoping
 - [ ] **Incremental indexing** — add or update documents without a full
   re-ingest and restart
 - [ ] **Answer export** — cited answers as Markdown/PDF with source links

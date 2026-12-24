@@ -108,6 +108,15 @@ class Settings(BaseSettings):
     # ── Data paths ────────────────────────────────────────────────────────────
     corpus_path: str = "data/corpus"
     index_cache_path: str = ".index_cache"
+    collections_dir: str = "data/collections"
+    # Per-collection shared secrets: "name:token,other:token" (optional).
+    collection_tokens: str = ""
+    # Optional persistent vector store; empty = in-memory index (default).
+    database_url: str = ""
+    # Browser upload limits (ephemeral session corpus; see app/collections.py).
+    upload_max_files: int = 10
+    upload_max_file_bytes: int = 2 * 1024 * 1024
+    upload_max_total_bytes: int = 8 * 1024 * 1024
 
 
 @lru_cache(maxsize=1)

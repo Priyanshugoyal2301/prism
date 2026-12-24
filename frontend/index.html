@@ -158,6 +158,14 @@ select{
 .console .rule{height:1px;background:var(--line)}
 .late-note{font-size:12.5px;color:var(--ink-3);margin:8px 0 0;line-height:1.55}
 .late-note b{color:var(--violet);font-weight:600}
+.dropzone{border:1.5px dashed var(--line-2);border-radius:4px;background:var(--card);padding:16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.dropzone:hover,.dropzone:focus-visible{border-color:var(--signal);outline:none}
+.dropzone.drag{border-color:var(--teal);background:rgba(14,124,123,.08)}
+.dropzone b{display:block;font-size:14px;color:var(--ink)}
+.dropzone span{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--ink-3);margin-top:5px;line-height:1.6}
+.upload-status{font-size:12.5px;color:var(--ink-2);line-height:1.55;min-height:1.2em}
+.upload-status.ok{color:#0A5C5B}.upload-status.err{color:var(--signal-ink)}
+
 
 .stage-col{display:flex;flex-direction:column;min-width:0}
 .stage-bar{
@@ -607,6 +615,23 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         </div>
         <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
 
+        <div class="field">
+          <span class="lab">Your documents <span class="hint">— searchable in this session only</span></span>
+          <div class="dropzone" id="dropzone" tabindex="0" role="button"
+               aria-label="Drop documents here or click to choose files">
+            <b>Drop documents here, or click to choose</b>
+            <span>txt · md · pdf · docx · html — max 10 files, 2 MB each<br>
+            kept in memory for your session only, never added to the demo corpus</span>
+          </div>
+          <input type="file" id="uploadInput" multiple hidden
+                 accept=".txt,.md,.markdown,.pdf,.docx,.html,.htm">
+          <p class="upload-status" id="uploadStatus" role="status" aria-live="polite"></p>
+          <div class="controls">
+            <button type="button" class="btn ghost small" id="uploadClear" hidden>Clear my documents</button>
+          </div>
+        </div>
+
+
         <div class="rule" aria-hidden="true"></div>
 
         <div class="field">
@@ -800,6 +825,7 @@ function resolveApiBase() {
   return fallback;
 }
 var API = resolveApiBase();
+window.__prismApi = API;
 var API_CROSS_ORIGIN = API !== window.location.origin;
 /* On github.io with no API_BASE set there is no backend to talk to;
    say so honestly instead of pretending to reconnect forever. */
@@ -845,6 +871,7 @@ var state = {
   geom: null
 };
 
+window.__prismSessionId = state.sessionId;
 var els = {
   dot: $("statusDot"), statusText: $("statusText"), mode: $("modeReadout"),
   corpus: $("corpusReadout"), version: $("versionReadout"),
@@ -2587,6 +2614,82 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
 })();
 </script>
 
+
+<script>
+"use strict";
+/* Browser document upload: drag-and-drop -> base64 JSON -> /upload.
+   Files become an ephemeral corpus for this session only. */
+(function () {
+  var zone = document.getElementById("dropzone");
+  var input = document.getElementById("uploadInput");
+  var status = document.getElementById("uploadStatus");
+  var clearBtn = document.getElementById("uploadClear");
+  if (!zone || !input) return;
+  var API = window.__prismApi || window.location.origin;
+  var MAX_FILES = 10, MAX_BYTES = 2 * 1024 * 1024;
+  function say(msg, cls) { status.textContent = msg; status.className = "upload-status" + (cls ? " " + cls : ""); }
+  function toBase64(buf) {
+    var bytes = new Uint8Array(buf), out = "", CH = 32768;
+    for (var i = 0; i < bytes.length; i += CH) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(out);
+  }
+  function upload(files) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length) return;
+    if (files.length > MAX_FILES) { say("At most " + MAX_FILES + " files at a time.", "err"); return; }
+    for (var i = 0; i < files.length; i++) {
+      if (files[i].size > MAX_BYTES) { say(files[i].name + " is over the 2 MB limit.", "err"); return; }
+    }
+    say("Indexing " + files.length + " file(s)…");
+    Promise.all(files.map(function (f) {
+      return f.arrayBuffer().then(function (buf) {
+        return { name: f.name, content_base64: toBase64(buf) };
+      });
+    })).then(function (payload) {
+      return fetch(API + "/upload", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: window.__prismSessionId, files: payload })
+      });
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
+        return data;
+      });
+    }).then(function (data) {
+      say("Indexed " + data.documents + " document(s), " + data.chunks +
+          " chunks. Ask by voice or text — answers now cite your documents.", "ok");
+      clearBtn.hidden = false;
+    }).catch(function (err) {
+      say("Upload failed: " + err.message, "err");
+    });
+  }
+  zone.addEventListener("click", function () { input.click(); });
+  zone.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); input.click(); }
+  });
+  input.addEventListener("change", function () { upload(input.files); input.value = ""; });
+  ["dragenter", "dragover"].forEach(function (name) {
+    zone.addEventListener(name, function (ev) { ev.preventDefault(); zone.classList.add("drag"); });
+  });
+  ["dragleave", "drop"].forEach(function (name) {
+    zone.addEventListener(name, function (ev) { ev.preventDefault(); zone.classList.remove("drag"); });
+  });
+  zone.addEventListener("drop", function (ev) {
+    if (ev.dataTransfer) upload(ev.dataTransfer.files);
+  });
+  clearBtn.addEventListener("click", function () {
+    fetch(API + "/upload/clear", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: window.__prismSessionId, collection: "default" })
+    }).then(function () {
+      say("Your documents are cleared — back to the demo corpus.", "ok");
+      clearBtn.hidden = true;
+    }).catch(function (err) { say("Clear failed: " + err.message, "err"); });
+  });
+})();
+</script>
 <script>
 "use strict";
 /* prism polish layer — presentation only, protocol untouched */
