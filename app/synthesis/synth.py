@@ -126,6 +126,48 @@ def _format_sub_queries(sub_queries: list[SubQuery]) -> str:
 # Extractive fallback (no LLM)
 # ─────────────────────────────────────────────────────────────────────────────
 
+_STOPWORDS = {
+    "the", "a", "an", "and", "or", "for", "of", "to", "in", "on", "i",
+    "need", "want", "please", "what", "is", "are", "me", "my", "with",
+}
+
+
+def _content_words(text: str) -> set[str]:
+    return {
+        w for w in re.findall(r"[a-z0-9]+", text.lower())
+        if w not in _STOPWORDS and len(w) > 2
+    }
+
+
+def _normalise_claim_text(text: str) -> str:
+    """Key for exact-duplicate detection: case/whitespace-insensitive."""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def dedupe_claims(claims: list[Claim]) -> list[Claim]:
+    """
+    Drop claims whose text duplicates an earlier claim, merging their
+    citations into the surviving claim. Two sub-queries can retrieve the
+    same top chunk (e.g. venue + cancellation both hitting Doc_01 §1);
+    the answer must state that paragraph once, not twice.
+    """
+    seen: dict[str, Claim] = {}
+    deduped: list[Claim] = []
+    for claim in claims:
+        key = _normalise_claim_text(claim.text)
+        survivor = seen.get(key)
+        if survivor is None:
+            seen[key] = claim
+            deduped.append(claim)
+            continue
+        known = {c.chunk_id for c in survivor.citations}
+        survivor.citations.extend(
+            c for c in claim.citations if c.chunk_id not in known
+        )
+        survivor.is_uncertain = survivor.is_uncertain and claim.is_uncertain
+    return deduped
+
+
 def _extractive_answer(
     sub_queries: list[SubQuery],
     fused_results: list[FusedResults],
@@ -133,8 +175,15 @@ def _extractive_answer(
     """
     Rules-only extractive synthesis: top hit per sub-query becomes the claim.
     Text is the first 2 sentences of the chunk, cited with the chunk_id.
+
+    If a sub-query's top hit is a chunk already claimed for an earlier
+    sub-query, walk down its hit list for the first unused chunk instead
+    of repeating the same paragraph; only when every hit is already used
+    is the duplicate dropped (by dedupe_claims).
     """
     claims: list[Claim] = []
+    used_chunk_ids: set[str] = set()
+    used_excerpts: set[str] = set()
     for sq in sub_queries:
         sq_results = [fr for fr in fused_results if fr.sub_query_id == sq.sub_query_id]
         if not sq_results or not sq_results[0].hits:
@@ -147,11 +196,39 @@ def _extractive_answer(
             ))
             continue
 
-        top_hit = sq_results[0].hits[0]
+        candidates = []
+        for hit in sq_results[0].hits:
+            sentences = re.split(r"(?<=[.!?])\s+", hit.chunk.text.strip())
+            excerpt = " ".join(sentences[:2])
+            if hit.chunk.chunk_id in used_chunk_ids:
+                continue
+            if _normalise_claim_text(excerpt) in used_excerpts:
+                continue
+            candidates.append((hit, excerpt))
+        if not candidates:
+            # Every hit duplicates an earlier claim; dedupe would drop it.
+            continue
+        if sq_results[0].hits[0].chunk.chunk_id not in used_chunk_ids:
+            chosen = candidates[0]
+        else:
+            # Top hit already claimed by an earlier sub-query. The next hit
+            # by rank can be off-topic (context terms pollute the query),
+            # so pick the unused hit sharing the most content words with
+            # the sub-query itself; if none shares any, drop the duplicate
+            # rather than assert something irrelevant.
+            sq_words = _content_words(re.sub(r"\(context:[^)]*\)", "", sq.text))
+            ranked = sorted(
+                candidates,
+                key=lambda c: len(sq_words & _content_words(c[1])),
+                reverse=True,
+            )
+            if not (sq_words & _content_words(ranked[0][1])):
+                continue
+            chosen = ranked[0]
+        top_hit, excerpt = chosen
         chunk = top_hit.chunk
-        # Extract first 2 sentences
-        sentences = re.split(r"(?<=[.!?])\s+", chunk.text.strip())
-        excerpt = " ".join(sentences[:2])
+        used_chunk_ids.add(chunk.chunk_id)
+        used_excerpts.add(_normalise_claim_text(excerpt))
 
         claims.append(Claim(
             claim_id=str(uuid.uuid4())[:8],
@@ -166,13 +243,17 @@ def _extractive_answer(
             )],
             is_uncertain=False,
         ))
-    return claims
+    return dedupe_claims(claims)
 
 
 def _claims_to_answer_text(claims: list[Claim]) -> str:
-    """Convert a list of claims to a readable answer string."""
+    """Convert a list of claims to a readable answer string.
+
+    Final guard: identical claim text (e.g. reintroduced by a delta patch
+    merging retained + new claims) is rendered once.
+    """
     parts: list[str] = []
-    for claim in claims:
+    for claim in dedupe_claims(list(claims)):
         cit_str = " ".join(f"[{c.chunk_id}]" for c in claim.citations if c.verified)
         if claim.is_uncertain:
             parts.append(f"⚠ {claim.text}")
@@ -214,7 +295,7 @@ def _parse_claims_from_llm(data: dict, sub_query_map: dict[str, str]) -> list[Cl
             sub_query_id=raw.get("sub_query_id", ""),
             citations=citations,
         ))
-    return claims
+    return dedupe_claims(claims)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
