@@ -1161,13 +1161,14 @@ function setHealth(health) {
   els.dot.className = "dot " + (health && state.wsOpen ? "on" : health ? "" : "off");
   els.statusText.textContent = health ? "backend online"
     : BACKEND_NOT_CONFIGURED ? "backend not configured"
-    : API_CROSS_ORIGIN ? "backend waking…" : "backend offline";
+    : "backend waking…";
+  var bannerTitle = els.banner.querySelector("b");
+  if (bannerTitle) bannerTitle.textContent = BACKEND_NOT_CONFIGURED
+    ? "Backend not configured" : "Backend waking…";
   if (!health && els.offlineText) {
     els.offlineText.textContent = BACKEND_NOT_CONFIGURED
       ? "This static page has no backend configured yet (API_BASE is empty). The live bench needs the prism server — see the repo README deploy section."
-      : API_CROSS_ORIGIN
-        ? "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own."
-        : "The bench needs the prism server. Start it, then this page reconnects on its own.";
+      : "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own.";
   }
   els.banner.classList.toggle("show", !health);
   if (health) {
@@ -1186,15 +1187,44 @@ function setHealth(health) {
     els.footerMode.textContent = "mode — unknown while the backend is offline";
   }
 }
+var healthInFlight = false;
+var healthTimer = null;
+var healthRetryMs = 1000;
+function scheduleHealth(delayMs) {
+  if (healthTimer) return;
+  healthTimer = setTimeout(function () {
+    healthTimer = null;
+    pollHealth();
+  }, delayMs);
+}
 function pollHealth() {
   if (BACKEND_NOT_CONFIGURED) { setHealth(null); return; }
-  /* Cross-origin = free-tier backend; allow for a cold-start wake. */
-  fetchJSON("/health", null, API_CROSS_ORIGIN ? 60000 : 4000)
-    .then(setHealth, function () { setHealth(null); });
+  if (healthInFlight) return;
+  if (healthTimer) { clearTimeout(healthTimer); healthTimer = null; }
+  healthInFlight = true;
+  if (!state.online) setHealth(null); /* shows "backend waking…" */
+  /* Always allow 60s: same-origin on Render still cold-starts, and
+     aborting at 4s cancelled the very request that wakes it. */
+  fetchJSON("/health", null, 60000).then(function (health) {
+    var wasOnline = state.online;
+    healthInFlight = false;
+    healthRetryMs = 1000;
+    setHealth(health);
+    if (!wasOnline) fetchMetrics(false);
+    if (!state.wsOpen && !state.reconnectTimer) connectWs();
+    refreshControls();
+    scheduleHealth(15000); /* periodic re-probe while online */
+  }, function () {
+    healthInFlight = false;
+    setHealth(null);
+    scheduleHealth(healthRetryMs);
+    healthRetryMs = Math.min(healthRetryMs * 2, 15000);
+  });
 }
 
 /* ---------- websocket ---------- */
 function connectWs() {
+  if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
   var ws;
   try { ws = new WebSocket(wsUrl(state.sessionId)); }
   catch (e) { scheduleReconnect(); return; }
@@ -1550,7 +1580,8 @@ pollHealth();
 if (!BACKEND_NOT_CONFIGURED) connectWs();
 fetchScenarios();
 fetchMetrics(false);
-setInterval(pollHealth, 15000);
+/* pollHealth reschedules itself: backoff retry while waking,
+   15s periodic re-probe once online. */
 })();
 </script>
 
