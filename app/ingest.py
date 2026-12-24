@@ -25,6 +25,9 @@ import sys
 from pathlib import Path
 
 SUPPORTED = {".txt", ".md", ".markdown", ".pdf"}
+MAX_FILE_BYTES = 20 * 1024 * 1024   # per file
+MAX_FILES = 1000
+MAX_PDF_PAGES = 500
 
 
 def slugify(stem: str) -> str:
@@ -98,6 +101,8 @@ def read_pdf(path: Path) -> str:
             "install it with `pip install pypdf`, or convert the PDF to .txt/.md first."
         ) from None
     reader = PdfReader(str(path))
+    if len(reader.pages) > MAX_PDF_PAGES:
+        raise RuntimeError(f"{path.name}: {len(reader.pages)} pages exceeds the {MAX_PDF_PAGES}-page ingest limit.")
     pages = []
     for i, page in enumerate(reader.pages, 1):
         text = (page.extract_text() or "").strip()
@@ -139,9 +144,20 @@ def ingest_file(path: Path, chunk_words: int, overlap_words: int) -> dict | None
 def ingest_path(source: Path, chunk_words: int = 300, overlap_words: int = 40) -> list[dict]:
     if not source.exists():
         raise FileNotFoundError(f"No such file or folder: {source}")
-    files = [source] if source.is_file() else sorted(
-        p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED
-    )
+    if source.is_file():
+        files = [source]
+    else:
+        root = source.resolve()
+        files = sorted(
+            p for p in source.rglob("*")
+            if p.is_file() and p.suffix.lower() in SUPPORTED
+            and not p.is_symlink() and root in p.resolve().parents
+        )
+    if len(files) > MAX_FILES:
+        raise RuntimeError(f"{len(files)} files exceeds the {MAX_FILES}-file ingest limit.")
+    for f in files:
+        if f.stat().st_size > MAX_FILE_BYTES:
+            raise RuntimeError(f"{f.name}: larger than the {MAX_FILE_BYTES // (1024*1024)} MB per-file ingest limit.")
     docs, seen = [], {}
     for f in files:
         doc = ingest_file(f, chunk_words, overlap_words)
@@ -169,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--chunk-words", type=int, default=300)
     ap.add_argument("--overlap-words", type=int, default=40)
     args = ap.parse_args(argv)
+    if not (50 <= args.chunk_words <= 2000) or args.overlap_words < 0:
+        ap.error("--chunk-words must be 50-2000 and --overlap-words >= 0")
     if args.overlap_words >= args.chunk_words:
         ap.error("--overlap-words must be smaller than --chunk-words")
     try:

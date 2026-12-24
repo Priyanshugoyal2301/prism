@@ -43,3 +43,11 @@ Thumbs.db
 
 # Demo corpus is committed so a fresh clone runs out of the box
 !data/corpus/demo_corpus.json
+
+# Secrets — never commit
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+credentials*.json

@@ -379,6 +379,24 @@ class PipelineOrchestrator:
 
 async def websocket_handler(ws: WebSocket, session_id: str) -> None:
     """Handle a live WebSocket streaming session."""
+    # Auth + origin + session-id shape are checked before accept so an
+    # unauthorised socket never reaches the pipeline (CSWSH defence).
+    from app.security import origin_ok, rate_limiter, token_ok
+    try:
+        uuid.UUID(session_id)
+    except ValueError:
+        await ws.close(code=4400, reason="session_id must be a UUID")
+        return
+    if not origin_ok(ws.headers.get("origin"), ws.headers.get("host")):
+        await ws.close(code=4403, reason="Origin not allowed")
+        return
+    if not token_ok(ws.headers, ws.query_params):
+        await ws.close(code=4401, reason="Missing or invalid API token")
+        return
+    client = ws.client.host if ws.client else "unknown"
+    if not rate_limiter.allow(f"ws:{client}", get_settings().rate_limit_requests_per_min):
+        await ws.close(code=4429, reason="Rate limit exceeded")
+        return
     await ws.accept()
     store = get_session_store()
     tel = get_telemetry()
@@ -447,6 +465,12 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
             if len(text) > get_settings().max_chunk_length:
                 await ws_send("error", {"code": "chunk_too_large",
                                         "message": f"Chunk exceeds {get_settings().max_chunk_length} characters"})
+                continue
+            if not rate_limiter.allow(
+                f"ws-chunk:{session_id}", get_settings().rate_limit_chunks_per_sec, 1.0
+            ):
+                await ws_send("error", {"code": "rate_limited",
+                                        "message": "Too many chunks per second"})
                 continue
             chunk_counter += 1
             try:
@@ -715,8 +739,9 @@ async def _sse_events(runner, request):
             await queue.put(("ask_complete", result.model_dump(mode="json")))
         except ValueError as e:
             await queue.put(("error", {"code": "validation_error", "message": str(e)}))
-        except Exception as e:  # surfaced to the client, never swallowed
-            await queue.put(("error", {"code": "internal_error", "message": str(e)}))
+        except Exception:  # generic to client; detail stays server-side
+            await queue.put(("error", {"code": "internal_error",
+                                       "message": "Internal error."}))
         finally:
             await queue.put(None)
 
@@ -835,7 +860,7 @@ def _load_scenario(scenario_name: str, session_id: str) -> list[ChunkEvent]:
         scenario_dir / f"{scenario_name}.json",
     ]
     for path in candidates:
-        if path.exists():
+        if path.exists() and path.resolve().parent == scenario_dir:
             chunks: list[ChunkEvent] = []
             with open(path, encoding="utf-8") as f:
                 for line in f:

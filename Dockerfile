@@ -1,7 +1,6 @@
 FROM python:3.11-slim
 
-LABEL maintainer="PRISM Team" \
-      description="Streaming Live RAG Engine — Samsung PRISM GenAI Hackathon 3.0 Theme 4"
+LABEL description="prism — streaming live RAG with cited answers from your own documents"
 
 # Non-root user for security
 RUN groupadd -r raguser && useradd -r -g raguser raguser
@@ -18,8 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # requirements.lock instead on a host with >512 MB and the engine
 # enables it automatically; without it, BM25-only fallback applies.
 COPY requirements-deploy.txt ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements-deploy.txt
+RUN pip install --no-cache-dir -r requirements-deploy.txt
 
 # Copy application code
 COPY app/ ./app/

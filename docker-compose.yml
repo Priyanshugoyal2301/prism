@@ -35,6 +35,10 @@ services:
       retries: 3
       start_period: 90s
     restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
 
 volumes:
   rag-logs:

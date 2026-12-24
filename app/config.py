@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     llm_synthesizer_model: str = "gpt-4o"
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
+
+    @field_validator("auth_mode")
+    @classmethod
+    def _auth_mode_known(cls, v: str) -> str:
+        v = (v or "open").strip().lower()
+        if v not in ("open", "token"):
+            raise ValueError("AUTH_MODE must be 'open' or 'token'")
+        return v
 
     @property
     def rules_only_mode(self) -> bool:
@@ -89,6 +97,10 @@ class Settings(BaseSettings):
     max_chunk_length: int = 2000
     rate_limit_chunks_per_sec: int = 20
     rate_limit_sessions_per_min: int = 30
+    # Enforced by app/security.py: pipeline requests per IP per minute,
+    # and the largest HTTP request body accepted anywhere.
+    rate_limit_requests_per_min: int = 60
+    max_request_bytes: int = 65536
 
     # ── Telemetry ─────────────────────────────────────────────────────────────
     telemetry_log_path: str = "logs/telemetry.jsonl"

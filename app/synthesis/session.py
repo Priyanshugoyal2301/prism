@@ -74,7 +74,7 @@ class Session:
         with self._lock:
             if not self.utterance_buffer:
                 self.buffer_start_t = t_start_s
-            self.utterance_buffer = (self.utterance_buffer + " " + text).strip()
+            self.utterance_buffer = (self.utterance_buffer + " " + text).strip()[-10000:]
 
     def clear_buffer(self) -> None:
         with self._lock:
@@ -86,6 +86,8 @@ class Session:
     def add_evidence(self, chunks: list[Chunk]) -> None:
         with self._lock:
             for c in chunks:
+                if len(self.evidence_pool) >= 500 and c.chunk_id not in self.evidence_pool:
+                    break
                 self.evidence_pool[c.chunk_id] = c
 
     def chunk_in_pool(self, chunk_id: str) -> bool:
@@ -124,6 +126,7 @@ class Session:
                 t_created_s=time.time(),
             )
             self.answer_versions.append(version)
+            del self.answer_versions[:-20]  # bound per-session memory
             self.current_claims = claims
             self.last_answer_t = time.time()
             return version
