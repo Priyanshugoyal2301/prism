@@ -54,8 +54,18 @@ class BM25Index:
             return []
 
         scores = self._index.get_scores(query_tokens)
-        # Get top-k indices, sorted descending
-        top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
+        # Top-k via argpartition (O(n)) instead of full sort (O(n log n));
+        # matters once the corpus grows past a few thousand chunks.
+        k = min(top_k, len(scores))
+        if k <= 0:
+            return []
+        if k < len(scores):
+            import numpy as np
+
+            part = np.argpartition(-scores, k - 1)[:k]
+            top_indices = sorted(part.tolist(), key=lambda i: scores[i], reverse=True)
+        else:
+            top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
 
         results: list[RetrievalResult] = []
         for idx in top_indices:
