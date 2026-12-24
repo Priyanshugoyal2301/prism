@@ -1218,15 +1218,41 @@ function clearBench() {
 
 /* ---------- HTTP helpers ---------- */
 function fetchJSON(path, options, timeoutMs) {
-  var ctrl = new AbortController();
-  var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 6000);
   var opts = options || {};
-  opts.signal = ctrl.signal;
-  return fetch(API + path, opts).then(function (res) {
-    clearTimeout(timer);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    return res.json();
-  }, function (err) { clearTimeout(timer); throw err; });
+  opts.cache = "no-store";
+  opts.credentials = "same-origin";
+  var timer = null;
+  function attempt(url) {
+    /* Fresh controller per attempt: reusing an aborted signal would
+       make the fallback fail instantly. */
+    var ctrl = new AbortController();
+    opts.signal = ctrl.signal;
+    timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 6000);
+    return fetch(url, opts).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status + " from " + url);
+      return res.json();
+    });
+  }
+  return attempt(API + path).then(function (data) {
+    clearTimeout(timer); return data;
+  }, function (err) {
+    /* Relative-path fallback: if the absolute-origin request fails
+       (stale cached page, odd proxying, origin mismatch), retry the
+       same path relative to the page before giving up. Only for
+       idempotent GETs — never replay a POST. */
+    var isGet = !opts.method || opts.method === "GET";
+    if (!isGet || API === window.location.origin && path.charAt(0) !== "/") {
+      clearTimeout(timer); throw err;
+    }
+    return attempt(path).then(function (data) {
+      clearTimeout(timer); return data;
+    }, function (err2) {
+      clearTimeout(timer);
+      err2.message = (err2.message || err2) + " (first attempt: " +
+        (err && err.message ? err.message : err) + ")";
+      throw err2;
+    });
+  });
 }
 function refreshControls() {
   els.streamBtn.disabled = !state.wsOpen || state.streaming;
@@ -1239,6 +1265,8 @@ function refreshControls() {
 
 /* ---------- health ---------- */
 var scenariosLoaded = false;
+var healthFailures = 0;
+var lastHealthError = "";
 function setHealth(health) {
   state.online = !!health;
   els.dot.className = "dot " + (health && state.wsOpen ? "on" : health ? "" : "off");
@@ -1251,7 +1279,10 @@ function setHealth(health) {
   if (!health && els.offlineText) {
     els.offlineText.textContent = BACKEND_NOT_CONFIGURED
       ? "This static page has no backend configured yet (API_BASE is empty). The live bench needs the prism server — see the repo README deploy section."
-      : "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own.";
+      : healthFailures >= 3
+        ? "Still retrying — " + healthFailures + " health checks failed. Last error: " +
+          (lastHealthError || "unknown") + ". If /health opens directly, hard-refresh (Ctrl+Shift+R)."
+        : "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own.";
   }
   els.banner.classList.toggle("show", !health);
   if (health) {
@@ -1286,9 +1317,25 @@ function pollHealth() {
   if (healthTimer) { clearTimeout(healthTimer); healthTimer = null; }
   healthInFlight = true;
   if (!state.online) setHealth(null); /* shows "backend waking…" */
-  /* Always allow 60s: same-origin on Render still cold-starts, and
-     aborting at 4s cancelled the very request that wakes it. */
-  fetchJSON("/health", null, 60000).then(function (health) {
+  /* 20s per attempt, retrying with backoff: a cold start wakes on the
+     first request and answers a later retry; a single 60s attempt can
+     hang on a dead pooled connection and look stuck forever. The
+     watchdog guarantees healthInFlight can never latch. */
+  var settled = false;
+  var watchdog = setTimeout(function () {
+    if (settled) return;
+    settled = true;
+    healthInFlight = false;
+    healthFailures++;
+    lastHealthError = "health check timed out (watchdog)";
+    setHealth(null);
+    scheduleHealth(healthRetryMs);
+    healthRetryMs = Math.min(healthRetryMs * 2, 15000);
+  }, 25000);
+  fetchJSON("/health", null, 20000).then(function (health) {
+    if (settled) return;
+    settled = true; clearTimeout(watchdog);
+    healthFailures = 0; lastHealthError = "";
     var wasOnline = state.online;
     healthInFlight = false;
     healthRetryMs = 1000;
@@ -1297,8 +1344,12 @@ function pollHealth() {
     if (!state.wsOpen && !state.reconnectTimer) connectWs();
     refreshControls();
     scheduleHealth(15000); /* periodic re-probe while online */
-  }, function () {
+  }, function (err) {
+    if (settled) return;
+    settled = true; clearTimeout(watchdog);
     healthInFlight = false;
+    healthFailures++;
+    lastHealthError = err && err.message ? err.message : String(err);
     setHealth(null);
     scheduleHealth(healthRetryMs);
     healthRetryMs = Math.min(healthRetryMs * 2, 15000);
@@ -1921,15 +1972,23 @@ if (!SpeechCtor) {
   setVoiceNote("Voice needs Chrome/Edge — text mode works everywhere");
 }
 
-/* ---------- init ---------- */
-renderCards(false);
-renderMetrics(null);
-renderScenarios(FALLBACK_SCENARIOS);
-refreshControls();
-pollHealth();
-if (!BACKEND_NOT_CONFIGURED) connectWs();
-fetchScenarios();
-fetchMetrics(false);
+/* ---------- init ----------
+   Health probe and WebSocket connect FIRST and isolated: a throw in
+   any cosmetic init step must never leave the page stuck on
+   "backend waking…" with Stream disabled. */
+function safeInit(name, fn) {
+  try { fn(); } catch (e) {
+    if (window.console) console.error("prism init step failed:", name, e);
+  }
+}
+safeInit("pollHealth", pollHealth);
+safeInit("connectWs", function () { if (!BACKEND_NOT_CONFIGURED) connectWs(); });
+safeInit("renderCards", function () { renderCards(false); });
+safeInit("renderMetrics", function () { renderMetrics(null); });
+safeInit("renderScenarios", function () { renderScenarios(FALLBACK_SCENARIOS); });
+safeInit("refreshControls", refreshControls);
+safeInit("fetchScenarios", fetchScenarios);
+safeInit("fetchMetrics", function () { fetchMetrics(false); });
 /* pollHealth reschedules itself: backoff retry while waking,
    15s periodic re-probe once online. */
 })();
