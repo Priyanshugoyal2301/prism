@@ -247,6 +247,8 @@ select{
 .diff .op .after{color:var(--ink);font-weight:550}
 
 /* ---------- telemetry ---------- */
+.transport-diag{font-family:var(--mono);font-size:12px;color:var(--ink-2);border:1px solid var(--line);padding:10px 14px;margin-top:18px;line-height:1.7;overflow-wrap:anywhere}
+.transport-diag b{letter-spacing:.06em;text-transform:uppercase;font-size:10.5px}
 .log{margin-top:22px;border-top:1px solid var(--ink);max-height:340px;overflow:auto}
 .log table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
 .log td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -656,6 +658,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
       <span class="idx">02</span><h2 id="telH">Telemetry <span class="serif-i">timeline</span></h2>
       <span class="note">elapsed ms from stream start<br>every decision, on the record</span>
     </div>
+    <div class="transport-diag" id="transportDiag" aria-live="polite"><b>Connection</b> · transport order: WebSocket → SSE stream → HTTP fallback · <span id="transportDiagBody">not tested yet this session</span></div>
     <div class="log" id="logBox" aria-label="Event timeline">
       <div class="log-empty" id="logEmpty">No events yet — stream a question or run a replay and the timeline fills in.</div>
       <table aria-hidden="false"><tbody id="logBody"></tbody></table>
@@ -849,6 +852,7 @@ var els = {
   answerCites: $("answerCites"), answerUnc: $("answerUnc"),
   diffPanel: $("diffPanel"), diffHead: $("diffHead"), diffSummary: $("diffSummary"), diffOps: $("diffOps"),
   logBody: $("logBody"), logEmpty: $("logEmpty"), logBox: $("logBox"),
+  transportDiagBody: $("transportDiagBody"),
   scenarioBtns: $("scenarioBtns"), replayStatus: $("replayStatus"),
   metricsBody: $("metricsBody"), metricsEmpty: $("metricsEmpty"), metricsStatus: $("metricsStatus"),
   footerMode: $("footerMode"), resetBtn: $("resetBtn"),
@@ -905,6 +909,20 @@ function logEvent(tag, msg, kind) {
   els.logBox.scrollTop = els.logBox.scrollHeight;
 }
 
+/* ---------- transport diagnostics ---------- */
+var transportDiag = { websocket: "untested", sse: "untested", http: "untested", last: "none yet" };
+function setTransportDiag(name, status) {
+  transportDiag[name] = status;
+  if (status.indexOf("ok") === 0) transportDiag.last = name;
+  if (els.transportDiagBody) {
+    els.transportDiagBody.textContent =
+      "WebSocket: " + transportDiag.websocket +
+      " · SSE: " + transportDiag.sse +
+      " · HTTP: " + transportDiag.http +
+      " · last working transport: " + transportDiag.last;
+  }
+}
+
 /* ---------- controller chip + badges ---------- */
 function setController(decision, reason, confidence) {
   var cls = decision === "RETRIEVE" ? "chip retrieve"
@@ -936,10 +954,33 @@ var IDLE_SLOTS = [
   { id: "SQ · 02", q: "second beam, second document", s: "one card per sub-query", w: ["76%", "52%"] },
   { id: "SQ · 03", q: "claims arrive with citations attached", s: "support % on every chip", w: ["82%", "58%"] }
 ];
+var DOC_DOMAINS = { HR: "HR", IT: "IT", FIN: "Finance", ENG: "Engineering",
+  SEC: "Security", SUP: "Support", SAL: "Sales", FAC: "Facilities", TRV: "Travel" };
+function prettyDocId(id) {
+  var m = /^KB_([A-Z]+)_(\d+)$/.exec(String(id || ""));
+  if (m) return (DOC_DOMAINS[m[1]] || m[1]) + " doc " + parseInt(m[2], 10);
+  return String(id || "").replace(/_/g, " ");
+}
+function prettyCitationText(text) {
+  return String(text || "")
+    .replace(/KB_([A-Z]+)_(\d+)/g, function (_, d, n) {
+      return (DOC_DOMAINS[d] || d) + " doc " + parseInt(n, 10);
+    })
+    .replace(/Doc_(\d+)/g, "Doc $1")
+    .replace(/§\s*/g, "Section ");
+}
 function citeChip(c) {
   var chip = h("span", "cite");
-  var label = [c.doc_id, c.section ? "§" + c.section : ""].filter(Boolean).join(" ");
-  chip.appendChild(h("b", "", label || c.chunk_id || "source"));
+  var rawDoc = c.doc_id || (c.chunk_id ? String(c.chunk_id).split(" ")[0] : "");
+  if (rawDoc && rawDoc.indexOf("§") > -1) rawDoc = rawDoc.split("§")[0].trim();
+  var rawSec = c.section ||
+    (c.doc_id && String(c.doc_id).indexOf("§") > -1 ? String(c.doc_id).split("§")[1] : "") ||
+    (c.chunk_id && String(c.chunk_id).indexOf("§") > -1
+      ? String(c.chunk_id).split("§")[1] : "");
+  var label = [prettyDocId(rawDoc),
+    rawSec ? "Section " + String(rawSec).replace(/^§/, "") : ""]
+    .filter(Boolean).join(" · ");
+  chip.appendChild(h("b", "", label || prettyCitationText(c.chunk_id) || "source"));
   if (c.support_score !== undefined && c.support_score !== null && !isNaN(c.support_score)) {
     var pct = c.support_score <= 1 ? Math.round(c.support_score * 100) : Math.round(c.support_score);
     chip.appendChild(document.createTextNode(" · "));
@@ -984,7 +1025,7 @@ function renderCards(animateBeams) {
         var list = h("div", "d-claims");
         rec.claims.forEach(function (claim) {
           var c = h("div", "claim");
-          c.appendChild(h("span", "c-text", claim.text || ""));
+          c.appendChild(h("span", "c-text", prettyCitationText(claim.text || "")));
           if (claim.is_uncertain) c.appendChild(h("span", "tag-unc", "uncertain"));
           if (claim.citations && claim.citations.length) {
             var cites = h("div", "cites");
@@ -1172,7 +1213,7 @@ function renderAnswer(version, answer, citations, uncertainty, meta) {
   state.answerVersion = version || state.answerVersion;
   els.answerVer.textContent = state.answerVersion ? "· v" + state.answerVersion : "";
   els.answerMeta.textContent = meta || "";
-  els.answerBody.textContent = answer || "(empty answer returned)";
+  els.answerBody.textContent = prettyCitationText(answer) || "(empty answer returned)";
   els.answerBody.classList.remove("empty");
   els.answerCites.replaceChildren();
   (citations || []).forEach(function (c) {
@@ -1196,10 +1237,10 @@ function renderDiff(diff) {
     var row = h("div", "op");
     row.appendChild(h("span", "op-kind", op.op || "update"));
     if (op.text_before) {
-      row.appendChild(h("s", "", op.text_before));
+      row.appendChild(h("s", "", prettyCitationText(op.text_before)));
       row.appendChild(document.createTextNode("  →  "));
     }
-    if (op.text_after) row.appendChild(h("span", "after", op.text_after));
+    if (op.text_after) row.appendChild(h("span", "after", prettyCitationText(op.text_after)));
     if (op.citations_added && op.citations_added.length) {
       var cites = h("div", "cites");
       op.citations_added.forEach(function (c) {
@@ -1446,6 +1487,7 @@ function connectWs() {
   ws.onopen = function () {
     clearTimeout(watchdog);
     state.wsOpen = true; state.reconnectMs = 1000;
+    setTransportDiag("websocket", "ok (open)");
     logEvent("socket", "connected · session " + state.sessionId.slice(0, 8), "good");
     refreshControls(); pollHealth();
   };
@@ -1455,6 +1497,7 @@ function connectWs() {
     handleWs(msg.type, msg.payload || {});
   };
   ws.onclose = function (ev) {
+    setTransportDiag("websocket", "failed (close " + (ev && ev.code ? ev.code : "?") + ")");
     clearTimeout(watchdog);
     logEvent("socket", "closed" + (ev && ev.code ? " (" + ev.code + ")" : "") + " — reconnecting with backoff", "hot");
     state.wsOpen = false; refreshControls(); scheduleReconnect();
@@ -1662,6 +1705,141 @@ function renderAskResponse(data) {
     (data.claims || []).length + " claims · " +
     (data.citations || []).length + " citations";
 }
+
+/* ---------- SSE streaming transport ----------
+   Order: WebSocket (brief try) -> SSE via EventSource (plain HTTP GET,
+   a different browser API from fetch/WebSocket, so it often survives
+   proxy/extension blocks) -> one-shot POST /ask fallback. */
+function runSse(path, params, onEvent) {
+  return new Promise(function (resolve, reject) {
+    if (typeof EventSource === "undefined") { reject(new Error("EventSource unsupported")); return; }
+    var qs = Object.keys(params).filter(function (k) {
+      return params[k] !== null && params[k] !== undefined && params[k] !== "";
+    }).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+    var url = API + path + "?" + qs;
+    var es, settled = false, sawEvent = false;
+    var timer = setTimeout(function () {
+      if (!settled) { settled = true; try { es.close(); } catch (e) {}
+        reject(new Error(sawEvent ? "SSE stream stalled" : "SSE did not open within 15s")); }
+    }, 15000);
+    try { es = new EventSource(url); } catch (e) { clearTimeout(timer); reject(e); return; }
+    ["transport", "controller_decision", "decomposition", "answer_complete",
+     "answer_diff", "suppressed_retrieval"].forEach(function (name) {
+      es.addEventListener(name, function (ev) {
+        sawEvent = true;
+        var payload = {};
+        try { payload = JSON.parse(ev.data); } catch (e) {}
+        if (name !== "transport") onEvent(name, payload);
+      });
+    });
+    es.addEventListener("ask_complete", function (ev) {
+      if (settled) return; settled = true; clearTimeout(timer);
+      try { es.close(); } catch (e) {}
+      var data = {};
+      try { data = JSON.parse(ev.data); } catch (e) {}
+      resolve(data);
+    });
+    es.addEventListener("error", function (ev) {
+      var msg = null;
+      if (ev && ev.data) { try { msg = JSON.parse(ev.data).message; } catch (e) {} }
+      if (settled) return;
+      /* EventSource auto-retries on network error; we want one bounded
+         attempt, then the caller falls through to POST /ask. */
+      settled = true; clearTimeout(timer);
+      try { es.close(); } catch (e) {}
+      reject(new Error(msg || "SSE connection failed"));
+    });
+  });
+}
+function runSseAsk(text, reason) {
+  if (state.asking) return;
+  state.asking = true;
+  state.lastTransport = "sse";
+  beginRun(text);
+  state.queue = splitChunks(text);
+  state.queueIdx = state.queue.length;
+  state.queue.forEach(function (c) { els.echo.appendChild(h("span", "chunk sent", c)); });
+  els.echo.classList.add("show");
+  els.streamBtn.textContent = "Streaming via SSE…";
+  setController("RETRIEVE", "sse_stream");
+  els.chipReason.textContent = reason + " — SSE stream running the same pipeline";
+  refreshControls(); refreshBadges();
+  logEvent("sse", reason + " — GET /ask/stream (events arrive progressively)", "hot");
+  state.finalSent = true; state.answerAfterFinal = false;
+  runSse("/ask/stream", { question: text, session_id: state.sessionId },
+    function (type, payload) { handleWs(type, payload); }
+  ).then(function (data) {
+    state.asking = false; state.online = true;
+    setTransportDiag("sse", "ok (streamed)");
+    if (data && data.turn_record) {
+      handleWs("turn_record", {
+        retrieval_events: data.retrieval_events || [],
+        answer: data.answer, answer_version: data.answer_version,
+        citations: data.citations || [], uncertainty: data.uncertainty || "",
+        end_to_end_ms: data.end_to_end_ms || data.duration_ms
+      });
+      els.answerMeta.textContent = "SSE stream · " + fmtMs(data.duration_ms) +
+        " wall · e2e " + fmtMs(data.end_to_end_ms) + " · " +
+        (data.claims || []).length + " claims · " +
+        (data.citations || []).length + " citations";
+    }
+    els.streamBtn.textContent = "Stream again ▸";
+    logEvent("sse", "stream complete · " + ((data && data.citations) || []).length + " citations", "good");
+    refreshControls(); refreshBadges();
+  }, function (err) {
+    state.asking = false;
+    setTransportDiag("sse", "failed (" + (err && err.message ? err.message : err) + ")");
+    logEvent("sse", "failed · " + (err && err.message ? err.message : err) +
+      " — falling through to POST /ask", "hot");
+    runHttpAsk(text, "WebSocket and SSE unavailable");
+  });
+}
+function runSseLate(text, reason) {
+  if (state.lateAsking) return;
+  var question = state.lastQuestion || els.question.value.trim();
+  if (state.answerVersion === 0 && !question) {
+    els.chipReason.textContent = "stream a question first — then send the late detail";
+    els.question.focus(); return;
+  }
+  state.lateAsking = true;
+  state.lastTransport = "sse";
+  if (state.runStart === null) state.runStart = performance.now();
+  state.lateBeam = true; drawScene(false);
+  els.lateBtn.textContent = "Patching via SSE…";
+  setController("RETRIEVE", "late_constraint");
+  els.chipReason.textContent = reason + " — SSE late-detail patch";
+  refreshControls(); refreshBadges();
+  logEvent("late detail", "“" + text + "” — " + reason + ", GET /ask/late/stream", "violet");
+  runSse("/ask/late/stream",
+    { late_detail: text, question: question || null, session_id: state.sessionId },
+    function (type, payload) { handleWs(type, payload); }
+  ).then(function (data) {
+    state.lateAsking = false; state.online = true;
+    setTransportDiag("sse", "ok (streamed)");
+    if (question) state.lastQuestion = question;
+    if (data && data.turn_record) {
+      handleWs("turn_record", {
+        retrieval_events: data.retrieval_events || [],
+        answer: data.answer, answer_version: data.answer_version,
+        citations: data.citations || [], uncertainty: data.uncertainty || "",
+        end_to_end_ms: data.end_to_end_ms || data.duration_ms
+      });
+      els.answerMeta.textContent = "SSE late-detail patch · v" +
+        (data.previous_answer_version || 1) + " → v" + data.answer_version +
+        " · " + fmtMs(data.duration_ms) + " wall";
+    }
+    els.lateBtn.textContent = "Send late detail";
+    logEvent("late detail", "patched via SSE · " +
+      ((data && data.citations) || []).length + " citations", "good");
+    refreshControls(); refreshBadges();
+  }, function (err) {
+    state.lateAsking = false;
+    setTransportDiag("sse", "failed (" + (err && err.message ? err.message : err) + ")");
+    logEvent("late detail", "SSE failed · " + (err && err.message ? err.message : err) +
+      " — falling through to POST /ask/late", "hot");
+    runHttpLate(text, "WebSocket and SSE unavailable");
+  });
+}
 function runHttpAsk(text, reason) {
   if (state.asking) return;
   state.asking = true;
@@ -1686,6 +1864,7 @@ function runHttpAsk(text, reason) {
   }, 60000, true).then(function (data) {
     state.asking = false;
     state.online = true;
+    setTransportDiag("http", "ok (POST /ask)");
     if (INITIAL_HEALTH) setHealth(INITIAL_HEALTH);
     renderAskResponse(data);
     els.streamBtn.textContent = "Stream again ▸";
@@ -1696,7 +1875,8 @@ function runHttpAsk(text, reason) {
     state.asking = false;
     var message = err && err.message ? err.message : String(err);
     els.streamBtn.textContent = "Retry Stream ▸";
-    els.answerBody.textContent = "HTTP fallback failed: " + message +
+    setTransportDiag("http", "failed (" + message + ")");
+    els.answerBody.textContent = "All transports failed (WebSocket, SSE, HTTP): " + message +
       ". The question is still in the box — press Retry Stream to try WebSocket, then POST /ask again.";
     els.answerBody.classList.remove("empty");
     els.answerMeta.textContent = "exact transport error shown · nothing was rendered as an answer";
@@ -1723,7 +1903,7 @@ els.streamBtn.addEventListener("click", function () {
   state.connectingForStream = true;
   els.streamBtn.textContent = "Connecting…";
   refreshControls();
-  logEvent("stream", "socket not open — trying WebSocket for up to 3s, then HTTP fallback", "hot");
+  logEvent("stream", "socket not open — trying WebSocket for up to 3s, then SSE stream, then HTTP fallback", "hot");
   if (!BACKEND_NOT_CONFIGURED) connectWs();
   var started = Date.now();
   var waitOpen = setInterval(function () {
@@ -1734,7 +1914,7 @@ els.streamBtn.addEventListener("click", function () {
     } else if (Date.now() - started >= 3000) {
       clearInterval(waitOpen);
       state.connectingForStream = false;
-      runHttpAsk(text, "WebSocket did not open within 3s");
+      runSseAsk(text, "WebSocket did not open within 3s");
     }
   }, 100);
 });
@@ -1778,6 +1958,7 @@ function runHttpLate(text, reason) {
   }, 60000, true).then(function (data) {
     state.lateAsking = false;
     state.online = true;
+    setTransportDiag("http", "ok (POST /ask/late)");
     if (question) state.lastQuestion = question;
     renderAskResponse(data);
     els.lateBtn.textContent = "Send late detail";
@@ -1798,7 +1979,7 @@ els.lateBtn.addEventListener("click", function () {
   var text = els.lateInput.value.trim();
   if (!text) { els.lateInput.focus(); return; }
   if (state.streaming || state.asking || state.lateAsking) return;
-  if (!state.wsOpen) { runHttpLate(text, "socket offline"); return; }
+  if (!state.wsOpen) { runSseLate(text, "socket offline"); return; }
   if (state.runStart === null) state.runStart = performance.now();
   state.lateBeam = true;
   state.clockS += 4;
