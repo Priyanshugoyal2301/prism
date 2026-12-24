@@ -76,7 +76,10 @@ class CorpusLoader:
             )
 
         docs: list[Document] = []
-        for f in sorted(self._path.rglob("*")):
+        # CORPUS_PATH may point at one corpus file (e.g. the custom_corpus.json
+        # written by `python -m app.ingest`) or at a folder of corpus files.
+        files = [self._path] if self._path.is_file() else sorted(self._path.rglob("*"))
+        for f in files:
             if f.is_file():
                 try:
                     loaded = self._load_file(f)
@@ -234,7 +237,7 @@ class SectionAwareChunker:
                         token_count=self._count_tokens(text),
                         metadata={
                             "heading": section.heading,
-                            "title": doc.metadata.get("title", doc.doc_id),
+                            "title": doc.title or doc.doc_id,
                         },
                     ))
         return chunks

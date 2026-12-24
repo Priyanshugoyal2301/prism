@@ -32,12 +32,17 @@ from app.telemetry import get_telemetry, TelemetryEventType
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _lexical_overlap(text1: str, text2: str) -> float:
-    """Normalised word-level Jaccard between claim and chunk text."""
+    """Claim containment: fraction of claim words present in the chunk.
+
+    Jaccard against the whole chunk punishes long source chunks (a verbatim
+    excerpt of a 300-word chunk scores ~0.1), so support is measured as how
+    much of the claim the chunk actually contains.
+    """
     w1 = set(re.findall(r"\b\w+\b", text1.lower()))
     w2 = set(re.findall(r"\b\w+\b", text2.lower()))
     if not w1 or not w2:
         return 0.0
-    return len(w1 & w2) / len(w1 | w2)
+    return len(w1 & w2) / len(w1)
 
 
 def _embedding_support(

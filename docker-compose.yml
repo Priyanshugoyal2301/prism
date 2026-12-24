@@ -9,7 +9,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Demo corpus is committed; mount lets you swap in your own corpus
+      # Demo corpus is committed; mount lets you swap in your own corpus.
+      # Own documents: run `python -m app.ingest my_docs/` first, then set
+      # CORPUS_PATH=/app/data/corpus/custom_corpus.json below.
       - ./data/corpus:/app/data/corpus:ro
       # Writable log volume only
       - rag-logs:/app/logs
