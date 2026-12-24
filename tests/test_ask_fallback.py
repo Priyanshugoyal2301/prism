@@ -54,6 +54,36 @@ def test_ask_returns_decomposition_claims_citations_and_telemetry(client):
     assert data["duration_ms"] >= 0
 
 
+def test_ask_answer_has_no_duplicated_claim(client):
+    """Venue + cancellation sub-queries both retrieve Doc_01 §1 first;
+    the answer must state that paragraph once (and ideally surface the
+    next distinct hit, the cancellation policy, instead)."""
+    response = client.post(
+        "/ask",
+        json={"question": QUESTION, "session_id": str(uuid.uuid4())},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+
+    texts = [" ".join(c["text"].lower().split()) for c in data["claims"]]
+    assert len(texts) == len(set(texts)), f"duplicated claim in {texts}"
+    paragraphs = [p.strip() for p in data["answer"].split("\n\n") if p.strip()]
+    assert len(paragraphs) == len(set(paragraphs)), data["answer"]
+    assert data["answer"].count("Customer workshops for up to 30 people") == 1
+    assert "cancellation policy" in data["answer"].lower()
+    assert "Doc_02 §1" in data["citations"]
+
+
+def test_frontend_health_blocked_state_is_not_alarming(client):
+    """Injected-health + blocked fetch must not scare the visitor:
+    no 'Live link blocked' banner, no 'live link retrying' header;
+    details belong in the telemetry log, banner only on Stream failure."""
+    page = client.get("/").text
+    assert "Live link blocked" not in page
+    assert "live link retrying" not in page
+    assert "Transport failed" in page  # banner reserved for real failure
+
+
 def test_ask_is_retry_safe_for_same_session(client):
     session_id = str(uuid.uuid4())
     first = client.post("/ask", json={"question": QUESTION, "session_id": session_id})

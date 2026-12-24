@@ -1300,6 +1300,7 @@ if (els.question) els.question.addEventListener("input", refreshControls);
 /* ---------- health ---------- */
 var scenariosLoaded = false;
 var healthFailures = 0;
+var healthFailuresLogged = 0;
 var lastHealthError = "";
 function applyHealthReadouts(health) {
   state.rulesOnly = !!health.rules_only_mode;
@@ -1325,24 +1326,22 @@ function setHealth(health) {
   }
 
   /* Navigation succeeded and the server injected live health, but fetch is
-     blocked. That is a transport failure, not evidence the backend is
-     asleep: keep the injected online/corpus/mode readouts and say exactly
-     what failed. Stream remains available and will try HTTP /ask. */
+     blocked. The demo still works (Stream tries WebSocket briefly, then
+     POST /ask), so don't alarm the visitor: header stays "backend online",
+     no banner. Transport details go to the telemetry log only; a banner
+     appears only if Stream itself actually fails (see askFallback). */
   if (INITIAL_HEALTH && !state.healthFetchSucceeded && !BACKEND_NOT_CONFIGURED) {
     state.online = true;
     els.dot.className = "dot" + (state.wsOpen ? " on" : "");
-    els.statusText.textContent = healthFailures && !state.wsOpen
-      ? "backend online · live link retrying" : "backend online";
+    els.statusText.textContent = "backend online";
     applyHealthReadouts(INITIAL_HEALTH);
-    if (bannerTitle) bannerTitle.textContent = "Live link blocked";
-    if (els.offlineText) {
-      els.offlineText.textContent = healthFailures
-        ? "Server status was injected into this page, but " + healthFailures +
-          " health fetch(es) failed. Last error: " + (lastHealthError || "unknown") +
-          ". Stream is still enabled: it tries WebSocket briefly, then POST /ask."
-        : "Server status was injected into this page. Stream is enabled even if fetch/WebSocket are blocked.";
+    els.banner.classList.remove("show");
+    if (healthFailures > healthFailuresLogged) {
+      healthFailuresLogged = healthFailures;
+      logEvent("health", healthFailures + " health fetch(es) failed (" +
+        (lastHealthError || "unknown") + ") — server-injected status shown; " +
+        "Stream will try WebSocket, then POST /ask", "hot");
     }
-    els.banner.classList.toggle("show", healthFailures > 0);
     return;
   }
 
