@@ -449,6 +449,12 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
   letter-spacing:.02em;flex:1 1 160px;min-width:0}
 .voice-note.show{display:block}
 .voice-note.err{color:var(--signal-ink)}
+.voice-live{display:none;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
+  padding:4px 10px;border:1px solid var(--signal);border-radius:999px;color:var(--signal-ink);background:#FBEDE6}
+.voice-live.show{display:inline-flex}
+.voice-live .vl-dot{width:8px;height:8px;border-radius:50%;background:var(--signal);animation:micpulse 1.1s ease-in-out infinite}
+.voice-live.fetching{border-color:var(--teal);color:var(--teal);background:#E6F2F1}
+.voice-live.fetching .vl-dot{background:var(--teal)}
 @media (max-width:640px){
   .hero-cta{gap:10px}
   .btn.cta{padding:14px 20px;font-size:13px}
@@ -583,7 +589,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         <div class="controls">
           <button type="button" class="btn" id="streamBtn">Stream ▸</button>
           <button type="button" class="btn ghost" id="micBtn" aria-pressed="false"
-            title="Speak the question — it streams to the bench as you talk"><span class="mic-dot" aria-hidden="true"></span><span id="micLabel">Speak</span></button>
+            title="Speak — documents fetch live as you talk, no send step"><span class="mic-dot" aria-hidden="true"></span><span id="micLabel">Speak</span></button>
           <button type="button" class="btn ghost" id="pauseBtn" disabled>Pause</button>
           <label class="pace-lab" for="speedSel">pace</label>
           <select id="speedSel" aria-label="Streaming pace">
@@ -596,6 +602,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <label class="speak-toggle" id="speakToggleWrap" title="Read the finished answer aloud">
             <input type="checkbox" id="speakToggle"> Speak answer
           </label>
+          <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">listening + fetching live</span></span>
           <span class="voice-note" id="voiceNote" role="status" aria-live="polite"></span>
         </div>
         <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
@@ -859,6 +866,7 @@ var els = {
   hero: $("hero"), bench: $("bench"), heroCta: $("heroCta"),
   benchBar: $("benchBar"), benchBarBtn: $("benchBarBtn"),
   micBtn: $("micBtn"), micLabel: $("micLabel"), voiceNote: $("voiceNote"),
+  voiceLive: $("voiceLive"), voiceLiveText: $("voiceLiveText"),
   speakToggle: $("speakToggle"), speakToggleWrap: $("speakToggleWrap")
 };
 
@@ -868,6 +876,11 @@ var voiceActive = false, voiceStopping = false, voiceFinalized = true;
 var recognition = null, voiceWords = [], voiceSentCount = 0;
 var voiceFlushTimer = null, voiceSilenceTimer = null, voiceEndTimer = null;
 var voiceHadSpeech = false, voiceErrored = false;
+/* Live-voice retrieval: partial transcripts fetch documents while the
+   owner is still speaking (SSE when WS is blocked). Latest fetch wins. */
+var voiceTransport = "sse", voiceFinalWordCount = 0;
+var voiceFetchTimer = null, voiceFetchSeq = 0, voiceFetchCancel = null;
+var voiceLastFetchWords = 0, voiceFetchInFlight = false, voiceSuppressSpeak = false;
 
 function h(tag, cls, text) {
   var n = document.createElement(tag);
@@ -1331,7 +1344,7 @@ function refreshControls() {
   /* Stream is the recovery path, not a reward for a healthy socket: it
      stays enabled whenever there is a question. Clicking it tries WS
      briefly, then falls back to POST /ask. */
-  els.streamBtn.disabled = !hasQuestion || state.streaming ||
+  els.streamBtn.disabled = !hasQuestion || state.streaming || voiceActive ||
     state.connectingForStream || state.asking;
   /* Late detail is never gated on the socket: the input always accepts
      typing, and the button falls back to POST /ask/late when WS is down.
@@ -1710,7 +1723,8 @@ function renderAskResponse(data) {
    Order: WebSocket (brief try) -> SSE via EventSource (plain HTTP GET,
    a different browser API from fetch/WebSocket, so it often survives
    proxy/extension blocks) -> one-shot POST /ask fallback. */
-function runSse(path, params, onEvent) {
+function runSse(path, params, onEvent, opts) {
+  opts = opts || {};
   return new Promise(function (resolve, reject) {
     if (typeof EventSource === "undefined") { reject(new Error("EventSource unsupported")); return; }
     var qs = Object.keys(params).filter(function (k) {
@@ -1721,8 +1735,13 @@ function runSse(path, params, onEvent) {
     var timer = setTimeout(function () {
       if (!settled) { settled = true; try { es.close(); } catch (e) {}
         reject(new Error(sawEvent ? "SSE stream stalled" : "SSE did not open within 15s")); }
-    }, 15000);
+    }, opts.timeoutMs || 15000);
     try { es = new EventSource(url); } catch (e) { clearTimeout(timer); reject(e); return; }
+    if (opts.registerCancel) opts.registerCancel(function () {
+      if (settled) return; settled = true; clearTimeout(timer);
+      try { es.close(); } catch (e) {}
+      reject(new Error("cancelled"));
+    });
     ["transport", "controller_decision", "decomposition", "answer_complete",
      "answer_diff", "suppressed_retrieval"].forEach(function (name) {
       es.addEventListener(name, function (ev) {
@@ -2193,6 +2212,7 @@ function stripForSpeech(text) {
    cancels any speech still playing; new stream/reset cancel via
    beginRun/clearBench. */
 function maybeSpeakAnswer(answer) {
+  if (voiceSuppressSpeak) return; /* provisional partial-speech answers stay silent */
   if (!els.speakToggle || !els.speakToggle.checked) return;
   if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) return;
   var text = stripForSpeech(answer);
@@ -2214,14 +2234,16 @@ if (!("speechSynthesis" in window) || !window.SpeechSynthesisUtterance) {
   els.speakToggleWrap.title = "Spoken answers are not available in this browser";
 }
 
-/* ---------- voice input (Web Speech API) ----------
-   Interim + final transcript words are fed through sendChunk() —
-   the exact function text mode uses via sendNext() — so the wire
-   protocol ({type:"chunk", text, chunk_id, t_start_s, is_final}),
-   chunk clock, pulse and badges are identical. The only difference
-   is pacing: words flush as they settle instead of on a timer.
-   The last two words are always held back so the closing chunk
-   can carry is_final:true with real text. */
+/* ---------- voice input (Web Speech API) — truly live ----------
+   Speaking IS the send step. As the interim transcript grows, settled
+   phrases (every ~5 new words, or after an 800 ms pause in growth)
+   trigger incremental retrieval immediately: over the WebSocket via
+   sendChunk() when it is open, otherwise over SSE GET /ask/stream —
+   the transport that survives the owner's blocked socket. Cards and
+   citations update while he is still talking; fetches are debounced
+   and latest-wins (a newer phrase cancels the older stream). The
+   final utterance runs one last fetch for the final answer, and only
+   that answer is spoken aloud when "Speak answer" is on. */
 function setVoiceNote(msg, isError) {
   els.voiceNote.textContent = msg || "";
   els.voiceNote.classList.toggle("show", !!msg);
@@ -2233,11 +2255,137 @@ function setListeningUI(on) {
   els.micLabel.textContent = on ? "Listening… tap to stop" : "Speak";
   els.question.classList.toggle("listening", on);
 }
+function setVoiceLive(msg, fetching) {
+  if (!els.voiceLive) return;
+  els.voiceLive.classList.toggle("show", !!msg);
+  els.voiceLive.classList.toggle("fetching", !!fetching);
+  if (msg && els.voiceLiveText) els.voiceLiveText.textContent = msg;
+}
 function clearVoiceTimers() {
   clearTimeout(voiceFlushTimer); clearTimeout(voiceSilenceTimer); clearTimeout(voiceEndTimer);
-  voiceFlushTimer = voiceSilenceTimer = voiceEndTimer = null;
+  clearTimeout(voiceFetchTimer);
+  voiceFlushTimer = voiceSilenceTimer = voiceEndTimer = voiceFetchTimer = null;
+}
+function cancelVoiceFetch() {
+  voiceFetchSeq += 1; /* any in-flight stream is now stale */
+  if (voiceFetchCancel) { try { voiceFetchCancel(); } catch (e) {} voiceFetchCancel = null; }
+  voiceFetchInFlight = false;
+}
+/* Settled = final-recognised words, plus interim words except the last
+   two (those are still being revised by the recogniser). */
+function settledVoiceText() {
+  var settled = Math.max(voiceFinalWordCount, voiceWords.length - 2);
+  settled = Math.min(settled, voiceWords.length);
+  return { text: voiceWords.slice(0, settled).join(" "), words: settled };
+}
+function runVoiceFetch(text, isFinal) {
+  text = (text || "").trim();
+  if (!text) return;
+  cancelVoiceFetch();
+  var seq = voiceFetchSeq, finalSpoke = false;
+  voiceFetchInFlight = true;
+  voiceSuppressSpeak = !isFinal;
+  state.lastQuestion = text;
+  state.finalSent = !!isFinal; state.answerAfterFinal = false;
+  if (isFinal) state.asking = true;
+  setVoiceLive(isFinal ? "fetching final answer…" :
+    "listening + fetching live · “" + text.split(/\s+/).slice(-6).join(" ") + "…”", true);
+  els.echo.appendChild(h("span", "chunk sent",
+    (isFinal ? "final · " : "fetching · ") + text));
+  while (els.echo.children.length > 4) els.echo.removeChild(els.echo.firstChild);
+  els.echo.classList.add("show");
+  logEvent("voice fetch", (isFinal ? "final · " : "live partial · ") + "“" + text +
+    "” — SSE /ask/stream", "hot");
+  refreshBadges();
+  runSse("/ask/stream", { question: text, session_id: state.sessionId },
+    function (type, payload) {
+      if (seq !== voiceFetchSeq) return; /* stale phrase, a newer one owns the bench */
+      if (type === "decomposition") { state.cards.clear(); state.colorSeq = 0; }
+      handleWs(type, payload);
+      if (isFinal && type === "answer_complete") finalSpoke = true;
+      if (!isFinal && voiceActive) {
+        setVoiceLive("listening + fetching live · cards updating — keep speaking", true);
+      }
+    },
+    { timeoutMs: 20000, registerCancel: function (fn) {
+        if (seq === voiceFetchSeq) voiceFetchCancel = fn; } }
+  ).then(function (data) {
+    if (seq !== voiceFetchSeq) return;
+    voiceFetchInFlight = false; voiceFetchCancel = null;
+    state.online = true;
+    setTransportDiag("sse", "ok (streamed)");
+    if (data && data.turn_record) {
+      if (finalSpoke) voiceSuppressSpeak = true; /* don't speak it twice */
+      handleWs("turn_record", {
+        retrieval_events: data.retrieval_events || [],
+        answer: data.answer, answer_version: data.answer_version,
+        citations: data.citations || [], uncertainty: data.uncertainty || "",
+        end_to_end_ms: data.end_to_end_ms || data.duration_ms
+      });
+      voiceSuppressSpeak = !isFinal;
+    }
+    els.answerMeta.textContent = (isFinal
+        ? "Voice final · SSE stream · "
+        : "Listening… provisional answer from partial speech · SSE · ") +
+      fmtMs(data && data.duration_ms) + " wall · " +
+      ((data && data.claims) || []).length + " claims · " +
+      ((data && data.citations) || []).length + " citations";
+    logEvent("voice fetch", (isFinal ? "final answer" : "partial answer") + " · " +
+      ((data && data.citations) || []).length + " citations", "good");
+    if (isFinal) {
+      state.asking = false; voiceSuppressSpeak = false;
+      setVoiceLive("");
+      setVoiceNote("Heard you — final answer above. Documents fetched live while you spoke.");
+      els.streamBtn.textContent = "Stream again ▸";
+    } else if (voiceActive) {
+      setVoiceLive("listening + fetching live · documents on the bench — keep speaking", false);
+    }
+    refreshControls(); refreshBadges();
+  }, function (err) {
+    if (seq !== voiceFetchSeq) return; /* cancelled by a newer phrase */
+    voiceFetchInFlight = false; voiceFetchCancel = null;
+    var message = err && err.message ? err.message : String(err);
+    if (message === "cancelled") return;
+    setTransportDiag("sse", "failed (" + message + ")");
+    logEvent("voice fetch", "SSE failed · " + message, "hot");
+    if (isFinal) {
+      state.asking = false; voiceSuppressSpeak = false; setVoiceLive("");
+      runHttpAsk(text, "Voice SSE unavailable");
+    } else if (voiceActive) {
+      setVoiceLive("listening · fetch hiccup — retrying on your next words", false);
+    }
+    refreshControls(); refreshBadges();
+  });
+}
+/* Debounce: fetch at once (200 ms) once ~5 new settled words land,
+   otherwise after 800 ms without growth. Never waits for a button. */
+function scheduleVoiceFetch() {
+  if (voiceTransport !== "sse" || !voiceActive || voiceStopping) return;
+  var settled = settledVoiceText();
+  if (settled.words < 4 || settled.words <= voiceLastFetchWords) return;
+  var urgent = settled.words - voiceLastFetchWords >= 5;
+  if (voiceFetchTimer && !urgent) return; /* keep the original 800 ms deadline */
+  clearTimeout(voiceFetchTimer);
+  voiceFetchTimer = setTimeout(function () {
+    voiceFetchTimer = null;
+    if (!voiceActive || voiceStopping) return;
+    var now = settledVoiceText();
+    if (now.words < 4 || now.words <= voiceLastFetchWords) return;
+    voiceLastFetchWords = now.words;
+    runVoiceFetch(now.text, false);
+  }, urgent ? 200 : 800);
 }
 function flushVoice(isFinalFlush) {
+  if (voiceTransport === "sse") {
+    if (isFinalFlush) {
+      clearTimeout(voiceFetchTimer); voiceFetchTimer = null;
+      var full = voiceWords.join(" ").trim();
+      if (full) { voiceLastFetchWords = voiceWords.length; runVoiceFetch(full, true); }
+    } else {
+      scheduleVoiceFetch();
+    }
+    return;
+  }
   if (!state.wsOpen) return;
   var limit = isFinalFlush ? voiceWords.length
     : Math.max(voiceSentCount, voiceWords.length - 2);
@@ -2280,9 +2428,14 @@ function finalizeVoice() {
   setListeningUI(false);
   if (had) {
     finishStream();
-    if (!state.wsOpen) setVoiceNote("Backend disconnected mid-question — reconnecting; stream again once it is back.", true);
+    if (voiceTransport === "sse") {
+      /* final SSE fetch is already running (flushVoice above); it sets
+         the note + speak-answer when the final answer lands */
+      if (!voiceErrored) setVoiceNote("Heard you — fetching the final answer…");
+    } else if (!state.wsOpen) setVoiceNote("Backend disconnected mid-question — reconnecting; stream again once it is back.", true);
     else if (!voiceErrored) setVoiceNote("Heard you — final chunk sent. Watch the controller chip.");
   } else {
+    cancelVoiceFetch(); voiceSuppressSpeak = false; setVoiceLive("");
     state.streaming = false;
     document.body.classList.remove("streaming");
     els.streamBtn.textContent = "Stream ▸";
@@ -2292,6 +2445,7 @@ function finalizeVoice() {
   refreshControls();
 }
 function abortVoice() {
+  cancelVoiceFetch(); voiceSuppressSpeak = false; setVoiceLive("");
   if (!voiceActive) return;
   voiceFinalized = true; /* suppress the final-chunk flush */
   clearVoiceTimers();
@@ -2307,6 +2461,7 @@ function stopVoice() {
   voiceStopping = true;
   clearTimeout(voiceSilenceTimer);
   els.micLabel.textContent = "Finishing…";
+  setVoiceLive("fetching final answer…", true);
   try { recognition.stop(); } catch (e) { finalizeVoice(); return; }
   /* onend normally finalises (after any last final result); never hang */
   voiceEndTimer = setTimeout(finalizeVoice, 1400);
@@ -2314,13 +2469,15 @@ function stopVoice() {
 function startVoice() {
   if (!SpeechCtor) return;
   if (state.streaming) { setVoiceNote("A stream is already running — let it finish first.", true); return; }
-  if (!state.wsOpen) {
-    setVoiceNote("Backend is still waking — voice starts once the bench connects.", true);
-    return;
-  }
+  /* No socket gate: WS chunks when open, live SSE fetches when blocked.
+     Transport is fixed for the utterance so partials never split
+     across sessions. */
+  voiceTransport = state.wsOpen ? "websocket" : "sse";
   beginRun(""); /* fresh session + cleared bench, same as a new typed question */
   els.question.value = "";
-  voiceWords = []; voiceSentCount = 0;
+  voiceWords = []; voiceSentCount = 0; voiceFinalWordCount = 0;
+  voiceLastFetchWords = 0; voiceSuppressSpeak = false;
+  cancelVoiceFetch();
   voiceHadSpeech = false; voiceErrored = false;
   voiceStopping = false; voiceFinalized = false; voiceActive = true;
   state.streaming = true; state.paused = false;
@@ -2329,7 +2486,9 @@ function startVoice() {
   els.pauseBtn.textContent = "Pause";
   els.echo.classList.add("show");
   setListeningUI(true);
-  setVoiceNote("Listening — speak the question; chunks stream as you talk. Tap Speak again to finish.");
+  setVoiceLive("listening + fetching live · just speak — no send step", false);
+  setVoiceNote("Listening + fetching live — documents appear while you speak. " +
+    "Pause or tap Speak again to finish; the final answer follows automatically.");
   refreshControls(); refreshBadges();
 
   var rec = new SpeechCtor();
@@ -2348,11 +2507,17 @@ function startVoice() {
     }
     var shown = (finalText + interimText).trim();
     voiceWords = shown ? shown.split(/\s+/) : [];
+    voiceFinalWordCount = finalText.trim() ? finalText.trim().split(/\s+/).length : 0;
     voiceHadSpeech = voiceWords.length > 0;
     els.question.value = shown; /* live transcript, interim included */
     if (voiceHadSpeech && !voiceStopping) {
       armSilenceTimer(4500); /* final-silence timeout ends the utterance */
-      scheduleVoiceFlush();
+      if (!voiceFetchInFlight) {
+        setVoiceLive("listening + fetching live · “" +
+          voiceWords.slice(-6).join(" ") + "…”", false);
+      }
+      scheduleVoiceFlush();   /* WS chunk path */
+      scheduleVoiceFetch();   /* SSE live-fetch path (no-op on WS) */
     }
   };
   rec.onerror = function (ev) {
@@ -2377,7 +2542,8 @@ function startVoice() {
   rec.onend = function () { if (voiceActive) finalizeVoice(); };
   try {
     rec.start();
-    logEvent("voice", "listening · en-IN · interim chunks stream live");
+    logEvent("voice", "listening · en-IN · live fetch via " + voiceTransport +
+      " · documents fetch while speaking, no send step");
     armSilenceTimer(8000); /* no speech at all: give up gracefully */
   } catch (e) {
     voiceErrored = true;
