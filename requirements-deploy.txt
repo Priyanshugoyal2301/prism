@@ -8,7 +8,7 @@
 #
 # Pins match requirements.lock.
 
-fastapi==0.136.3
+fastapi==0.168.4
 uvicorn[standard]==0.47.0
 websockets==16.0
 starlette==1.0.0

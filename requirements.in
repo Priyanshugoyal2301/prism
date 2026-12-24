@@ -2,7 +2,7 @@
 # Run: pip-compile requirements.in -o requirements.lock
 
 # Web framework
-fastapi>=0.111.0
+fastapi>=0.168.4
 uvicorn[standard]>=0.30.0
 websockets>=12.0
 
