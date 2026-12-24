@@ -5,8 +5,8 @@ chunks over WebSocket, decides *when* to retrieve, splits compound questions
 into parallel sub-queries, and answers with verified citations — then patches
 the answer in place when a late detail arrives, instead of restarting.
 
-Built for Samsung PRISM GenAI Hackathon 3.0 · Theme 4. Runs fully offline in
-rules-only mode (no LLM key); add a key for LLM synthesis.
+A streaming-RAG prototype built for pitch and interview demos. Runs fully
+offline in rules-only mode (no LLM key); add a key for LLM synthesis.
 
 > **Screenshot:** _placeholder — demo console capture to be added after deploy._
 > Run it locally and open http://localhost:8000 to see the live console.
@@ -24,8 +24,15 @@ docker compose up --build
 # Health:        http://localhost:8000/health
 ```
 
-The demo corpus (`data/corpus/demo_corpus.json`, 18 synthetic policy
-documents) is committed, so a fresh clone answers questions immediately.
+The corpus is committed, so a fresh clone answers questions immediately:
+216 documents / 642 chunks in total — 18 hand-written demo policy documents
+(`data/corpus/demo_corpus.json`, 36 sections) plus a 198-document synthetic
+company knowledge base (`data/corpus/knowledge_base.json`, 606 sections,
+~475 KB) spanning HR, IT, finance, travel services, product support,
+facilities, security, engineering, and sales/customer success. The
+knowledge base is generated deterministically (seeded, stdlib-only, no
+network) by `scripts/generate_corpus.py`; re-running it reproduces the
+file byte-for-byte.
 No LLM key is required: without one the engine runs rules-only extractive
 synthesis. To enable LLM synthesis, copy `.env.example` to `.env` and set
 `LLM_API_KEY` (OpenAI-compatible or Gemini).
@@ -175,8 +182,133 @@ The loader accepts files in `data/corpus/`. Supported formats:
 **Markdown** (.md): `##` headings become section boundaries.
 **TXT**: Treated as a single-section document.
 
+An optional `metadata` object (`domain`, `owner`, `updated`, `title`) is
+carried through to chunks; the generated knowledge base uses it, with
+doc IDs like `KB_HR_001`, `KB_IT_001`, `KB_SUP_001`. Regenerate it with:
+
+```bash
+python scripts/generate_corpus.py   # deterministic; same seed, same file
+```
+
 Corrupt entries are skipped with a warning; an empty or missing corpus
 boots the server with retrieval disabled rather than crashing.
+
+---
+
+## Scaling the corpus: in-backend vs Supabase pgvector
+
+**Today the corpus lives in the backend, on purpose.** 642 chunks is
+~475 KB of JSON. At this size the in-process index is effectively free:
+measured locally, the BM25 index builds in ~40 ms at startup and a query
+scores in ~0.6 ms, with no network hop, no extra account or API key, and
+nothing to wake up before a demo. It fits comfortably in a 512 MB
+free-tier instance alongside FastAPI, it is versioned in git next to the
+code that reads it, and a fresh clone works offline. Moving 642 chunks
+into a hosted database would add a signup, a connection string to manage,
+and a network round trip to every provisional retrieval — the exact
+latency this prototype exists to avoid — in exchange for capacity we do
+not yet need.
+
+**What Supabase would give us.** Supabase is hosted Postgres with the
+`pgvector` extension available, so dense vectors can live next to the
+document rows and be searched with an ANN index instead of FAISS in
+process memory. Its free tier has historically included roughly 500 MB
+of database storage, which is far more than this corpus needs, but free
+projects have also historically paused after a period of inactivity
+(around a week) and needed a manual resume — check the current terms
+before relying on either figure, as free-tier limits change. A paused
+database in front of a live demo is a worse failure mode than a 475 KB
+file in the repo. Note also that pgvector stores and searches vectors;
+it does not compute embeddings. Query embedding still needs the
+BGE-small model somewhere (a bigger instance, or a hosted embedding
+API), so pgvector alone does not make dense retrieval fit a 512 MB box.
+
+**Latency as the corpus grows.** The current BM25 path
+(`rank_bm25`'s `get_scores`) scores *every* chunk on each query, so cost
+grows roughly linearly: ~0.6 ms at 642 chunks implies on the order of
+tens of milliseconds at ~50k chunks and several hundred milliseconds at
+~500k — too slow for retrieval that is supposed to start mid-utterance,
+before counting startup parse time and the RAM held by the token lists.
+A pgvector HNSW index is approximate-nearest-neighbour, so its search
+cost grows sub-linearly; the trade is a network hop (single-digit to
+tens of milliseconds depending on region) on every query, which only
+pays off once the in-process scan is the bigger number.
+
+**When to switch.** Move to Supabase/pgvector when one of these becomes
+true, not before:
+
+- the corpus passes roughly **50k chunks** (JSON in the tens of MB,
+  startup and per-query scan costs stop being negligible);
+- **more than one backend instance** serves traffic, so each replica
+  duplicating the index — and disagreeing about updates — becomes real;
+- documents need **live updates without a redeploy** (an admin edits a
+  policy and the next query must see it);
+- **dense retrieval is required but the host cannot hold** the embedding
+  model + FAISS index in RAM, and query embedding is solved separately;
+- per-tenant or per-user **access control** over documents is needed
+  (Postgres row-level security beats filtering in application code).
+
+**Migration sketch.** The loader's `Document`/`Section` shape maps
+directly onto two tables; `vector(384)` matches BGE-small-en-v1.5's
+output dimension. HNSW is the safer default index at small-to-medium
+scale (IVFFlat needs enough rows to train its lists and a tuned
+`lists`/`probes` pair); the `tsvector` column keeps a lexical path for
+hybrid fusion alongside the dense one.
+
+```sql
+create extension if not exists vector;
+
+create table documents (
+    doc_id   text primary key,          -- 'Doc_01', 'KB_HR_001', ...
+    title    text not null,
+    domain   text,
+    owner    text,
+    updated  date,
+    metadata jsonb not null default '{}'
+);
+
+create table chunks (
+    id          bigint generated always as identity primary key,
+    doc_id      text not null references documents (doc_id) on delete cascade,
+    section_id  text not null,          -- '§1', '§2', ...
+    heading     text,
+    body        text not null,
+    token_count int,
+    embedding   vector(384),            -- BGE-small-en-v1.5
+    fts         tsvector generated always as
+                (to_tsvector('english', coalesce(heading, '') || ' ' || body)) stored,
+    unique (doc_id, section_id)
+);
+
+create index chunks_embedding_hnsw on chunks
+    using hnsw (embedding vector_cosine_ops) with (m = 16, ef_construction = 64);
+create index chunks_fts_gin on chunks using gin (fts);
+
+-- Dense top-k, callable from the backend via PostgREST RPC or psycopg.
+create or replace function match_chunks(
+    query_embedding vector(384),
+    match_count int default 20,
+    filter_domain text default null
+) returns table (
+    chunk_id text, doc_id text, section_id text,
+    heading text, body text, similarity float
+) language sql stable as $$
+    select c.doc_id || ' ' || c.section_id, c.doc_id, c.section_id,
+           c.heading, c.body,
+           1 - (c.embedding <=> query_embedding)
+    from chunks c
+    join documents d on d.doc_id = c.doc_id
+    where filter_domain is null or d.domain = filter_domain
+    order by c.embedding <=> query_embedding
+    limit match_count;
+$$;
+```
+
+Ingestion would reuse the existing loader and chunker, embed each chunk
+once, and upsert on `(doc_id, section_id)` so re-runs are idempotent;
+the retriever would call `match_chunks` for the dense leg and keep RRF
+fusion unchanged. Until the triggers above fire, that is documented
+headroom, not work in progress.
 
 ---
 
@@ -242,7 +374,9 @@ bench/
   replay.py            CLI replay + G2-G6 metrics
   generate_streams.py  Synthetic stream generator (dev/eval set)
   scenarios/           Bundled JSONL scenario files
-data/corpus/           Demo corpus (committed); swap in your own
+data/corpus/           Corpus (committed): 18 demo docs + 198-doc generated KB
+scripts/
+  generate_corpus.py   Deterministic knowledge-base corpus generator
 docs/                  Architecture brief, benchmark report, telemetry schema
 frontend/              Demo console (static HTML/JS, GitHub Pages)
 render.yaml            Render Blueprint (free backend service)
@@ -293,13 +427,3 @@ as an alternative static host; add its origin to `CORS_ORIGINS`.)
 
 ---
 
-## Submission
-
-Tag: `PRISM_GENAI_HACKATHON_Y2026`
-
-```bash
-git tag -a PRISM_GENAI_HACKATHON_Y2026 -m "PRISM Gen AI Hackathon Y2026 Final Submission"
-git push origin PRISM_GENAI_HACKATHON_Y2026
-```
-
-Deadline: **25 Sep 2026, 11:59 PM IST**
