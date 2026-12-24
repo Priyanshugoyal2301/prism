@@ -26,7 +26,7 @@ searches, and every claim in the answer carries a citation you can check —
 - **Your documents stay yours.** Self-host with one Docker command; the
   corpus is a local JSON file you generate.
 
-<p align="center"><img src="docs/assets/demo.gif" alt="Animated demo: you speak, retrieval starts mid-sentence, document cards land, every claim cited" width="860"></p>
+<p align="center"><img src="docs/assets/hero.svg" alt="Animated demo: you speak, retrieval starts mid-sentence, document cards land, every claim cited" width="860"></p>
 
 > **Topics:** `rag` · `retrieval-augmented-generation` · `voice-search` ·
 > `streaming` · `bm25` · `faiss` · `fastapi` · `websocket` · `citations` ·
