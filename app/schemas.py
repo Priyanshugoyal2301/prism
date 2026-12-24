@@ -329,6 +329,63 @@ class ReplayResponse(BaseModel):
     duration_ms: float
 
 
+class AskRequest(BaseModel):
+    """Single complete question for the HTTP fallback transport.
+
+    This is deliberately a one-turn request: the server resets the named
+    session before running it, so a browser whose WebSocket failed can retry
+    safely without the question being interpreted as a late detail.
+    """
+
+    question: str = Field(..., min_length=1, max_length=2000)
+    session_id: Optional[str] = None
+
+    @field_validator("question")
+    @classmethod
+    def question_not_blank(cls, v: str) -> str:
+        question = v.strip()
+        if not question:
+            raise ValueError("question must not be blank")
+        return question
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        try:
+            uuid.UUID(v)
+        except ValueError:
+            raise ValueError("session_id must be a valid UUID4")
+        return v
+
+
+class AskSubQuery(BaseModel):
+    id: str
+    text: str
+
+
+class AskResponse(BaseModel):
+    """Cited one-turn answer plus the events the live UI normally renders."""
+
+    session_id: str
+    question: str
+    transport: str = "http_fallback"
+    controller: dict[str, Any] = Field(default_factory=dict)
+    sub_queries: list[AskSubQuery] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)
+    answer: str = ""
+    answer_version: int = 1
+    citations: list[str] = Field(default_factory=list)
+    uncertainty: str = ""
+    answer_diff: Optional[AnswerDiff] = None
+    retrieval_events: list[RetrievalEvent] = Field(default_factory=list)
+    telemetry_events: list[TelemetryEvent] = Field(default_factory=list)
+    end_to_end_ms: float = 0.0
+    duration_ms: float = 0.0
+    turn_record: TurnRecord
+
+
 class HealthResponse(BaseModel):
     status: str = "ok"
     rules_only_mode: bool = False

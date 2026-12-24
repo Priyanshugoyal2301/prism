@@ -28,6 +28,9 @@ from app.retrieval.fusion import get_retriever
 from app.retrieval.index import get_index_manager
 from app.schemas import (
     AnswerDiff,
+    AskRequest,
+    AskResponse,
+    AskSubQuery,
     ChunkEvent,
     ControllerDecision,
     FusedResults,
@@ -468,6 +471,113 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
             await ws_send("error", {"code": "internal_error", "message": str(e)})
         except Exception:
             pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HTTP one-turn fallback
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def run_ask(request: AskRequest) -> AskResponse:
+    """Run one complete question through the normal pipeline over HTTP.
+
+    The browser uses this only when its WebSocket cannot open.  We collect the
+    exact event payloads that would have been pushed over that socket, so the
+    frontend can render the same controller/decomposition/cards/answer state
+    from one response.  A named session is reset first: /ask is one-turn and
+    retry-safe, never a late-detail patch against an unseen prior answer.
+    """
+    t_start = time.perf_counter()
+    session_id = request.session_id or str(uuid.uuid4())
+
+    store = get_session_store()
+    store.reset(session_id)
+    session = store.get_or_create(session_id)
+    get_controller().reset_session(session_id)
+    get_retriever().clear_session_cache(session_id)
+    tel = get_telemetry()
+    tel.clear_session(session_id)
+
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    async def collect(event_type: str, payload: dict) -> None:
+        events.append((event_type, payload))
+
+    orchestrator = PipelineOrchestrator()
+    chunk = ChunkEvent(
+        session_id=session_id,
+        chunk_id="ask-1",
+        text=request.question,
+        t_start_s=0.0,
+        is_final=True,
+    )
+    turn_record = await orchestrator.process_chunk(chunk, session, collect)
+
+    # A presentation-only question in a fresh session can be classified
+    # NO_RETRIEVAL because there is no prior answer to reformat.  /ask still
+    # owes the caller a retrieval-backed answer, so run the same retrieval
+    # pipeline directly rather than returning an empty turn.
+    if turn_record is None:
+        turn_record = await orchestrator._run_retrieval_pipeline(
+            chunk=chunk,
+            session=session,
+            ctrl_trigger=TriggerType.PROVISIONAL,
+            t_chunk_received=time.time(),
+            ws_send=collect,
+        )
+
+    controller: dict[str, Any] = {}
+    sub_queries: list[AskSubQuery] = []
+    claims = []
+    answer = turn_record.answer
+    answer_version = turn_record.answer_version
+    citations = turn_record.citations
+    uncertainty = turn_record.uncertainty
+    answer_diff = turn_record.answer_diff
+
+    for event_type, payload in events:
+        if event_type == "controller_decision":
+            controller = payload
+        elif event_type == "decomposition":
+            sub_queries = [
+                AskSubQuery(id=str(sq.get("id", "")), text=str(sq.get("text", "")))
+                for sq in payload.get("sub_queries", [])
+            ]
+        elif event_type == "answer_complete":
+            from app.schemas import Claim
+
+            claims = [Claim.model_validate(c) for c in payload.get("claims", [])]
+            answer = str(payload.get("answer", answer))
+            answer_version = int(payload.get("version", answer_version))
+            citations = list(payload.get("citations", citations))
+            uncertainty = str(payload.get("uncertainty", uncertainty))
+        elif event_type == "answer_diff":
+            answer_diff = AnswerDiff.model_validate(payload)
+
+    # Defensive fallback if a future pipeline path returns a turn without the
+    # decomposition event: keep the response renderable from TurnRecord.
+    if not sub_queries:
+        sub_queries = [
+            AskSubQuery(id=f"SQ-{i + 1}", text=text)
+            for i, text in enumerate(turn_record.sub_queries)
+        ]
+
+    return AskResponse(
+        session_id=session_id,
+        question=request.question,
+        controller=controller,
+        sub_queries=sub_queries,
+        claims=claims,
+        answer=answer,
+        answer_version=answer_version,
+        citations=citations,
+        uncertainty=uncertainty,
+        answer_diff=answer_diff,
+        retrieval_events=turn_record.retrieval_events,
+        telemetry_events=tel.get_session_events(session_id),
+        end_to_end_ms=turn_record.end_to_end_ms,
+        duration_ms=round((time.perf_counter() - t_start) * 1000, 2),
+        turn_record=turn_record,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────

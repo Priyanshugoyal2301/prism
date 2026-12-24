@@ -9,6 +9,9 @@ Wiring:
 
 from __future__ import annotations
 
+import html
+import json
+import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,9 +23,11 @@ from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.gateway import run_replay, websocket_handler
+from app.gateway import run_ask, run_replay, websocket_handler
 from app.retrieval.index import get_index_manager
 from app.schemas import (
+    AskRequest,
+    AskResponse,
     HealthResponse,
     MetricsResponse,
     ReplayRequest,
@@ -92,8 +97,7 @@ def create_app() -> FastAPI:
 
     # ── Health ────────────────────────────────────────────────────────────
 
-    @app.get("/health", response_model=HealthResponse, tags=["System"])
-    async def health() -> HealthResponse:
+    def current_health() -> HealthResponse:
         index = get_index_manager()
         return HealthResponse(
             status="ok",
@@ -102,6 +106,23 @@ def create_app() -> FastAPI:
             index_chunks=len(index.chunks),
             version=cfg.app_version,
         )
+
+    @app.get("/health", response_model=HealthResponse, tags=["System"])
+    async def health() -> HealthResponse:
+        return current_health()
+
+    # ── HTTP one-turn fallback ────────────────────────────────────────────
+    # Used by the bench only if the WebSocket cannot open; same pipeline,
+    # same decomposition/retrieval/verifier, one cited response.
+
+    @app.post("/ask", response_model=AskResponse, tags=["Pipeline"])
+    async def ask(request: AskRequest) -> AskResponse:
+        try:
+            return await run_ask(request)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Ask error: {e}")
 
     # ── WebSocket streaming ───────────────────────────────────────────────
 
@@ -168,9 +189,15 @@ def create_app() -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse, tags=["UI"])
     async def demo_console():
+        headers = {"Cache-Control": "no-store"}
         if frontend_path.exists():
-            return HTMLResponse(content=frontend_path.read_text(encoding="utf-8"))
-        return HTMLResponse(content=_minimal_console_html(), status_code=200)
+            page = _inject_initial_state(
+                frontend_path.read_text(encoding="utf-8"), current_health()
+            )
+            return HTMLResponse(content=page, headers=headers)
+        return HTMLResponse(
+            content=_minimal_console_html(), status_code=200, headers=headers
+        )
 
     # ── Scenario list (for UI picker) ─────────────────────────────────────
 
@@ -186,6 +213,59 @@ def create_app() -> FastAPI:
         return {"scenarios": sorted(scenarios)}
 
     return app
+
+
+def _inject_initial_state(page: str, health: HealthResponse) -> str:
+    """Inline live health into the served page.
+
+    Some browsers/proxies allow the document navigation but block same-origin
+    fetch and WebSocket upgrades.  The header must still tell the truth, and
+    the bench script reads this JSON before its first health probe.  Values
+    are server-generated; JSON is escaped for safe embedding in a script tag
+    and visible readouts are HTML-escaped.
+    """
+    payload = health.model_dump()
+    payload["injected_at_ms"] = int(time.time() * 1000)
+    encoded = (
+        json.dumps(payload, separators=(",", ":"))
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
+    page = re.sub(
+        r'(<script id="prism-initial-state" type="application/json">).*?(</script>)',
+        lambda m: m.group(1) + encoded + m.group(2),
+        page,
+        count=1,
+        flags=re.DOTALL,
+    )
+
+    mode = "rules-only" if health.rules_only_mode else "LLM"
+    corpus = (
+        f"{health.index_chunks:,} chunks" if health.corpus_loaded else "not loaded"
+    )
+    readouts = {
+        "statusText": "backend online",
+        "modeReadout": mode,
+        "corpusReadout": corpus,
+        "versionReadout": f"v{health.version}",
+    }
+    for element_id, value in readouts.items():
+        page = re.sub(
+            rf'(<span id="{element_id}">).*?(</span>)',
+            lambda m, v=value: m.group(1) + html.escape(v) + m.group(2),
+            page,
+            count=1,
+            flags=re.DOTALL,
+        )
+    # The dot is teal only once the socket is open in live mode; an injected
+    # page is known-online, so do not paint it as offline while WS retries.
+    page = page.replace(
+        '<span class="dot" id="statusDot"',
+        '<span class="dot" id="statusDot" data-injected-online="true"',
+        1,
+    )
+    return page
 
 
 def _minimal_console_html() -> str:

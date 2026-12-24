@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>prism — retrieval that starts before you finish speaking</title>
 <meta name="description" content="prism is a streaming retrieval engine: it decides mid-utterance whether to retrieve, splits the question into sub-queries, and answers with verified citations.">
+<!-- Server replaces null with live health when it serves this page, so the
+     header is truthful even if every later fetch/WebSocket is blocked. -->
+<script id="prism-initial-state" type="application/json">null</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
@@ -790,6 +793,15 @@ var API_CROSS_ORIGIN = API !== window.location.origin;
    say so honestly instead of pretending to reconnect forever. */
 var BACKEND_NOT_CONFIGURED =
   !API_BASE && /\.github\.io$/.test(window.location.hostname);
+/* Health injected by the server into this document. This is the fallback
+   source of truth when navigation worked but fetch/WebSocket upgrades are
+   blocked by the browser, proxy, or network. */
+var INITIAL_HEALTH = null;
+try {
+  var initialStateEl = document.getElementById("prism-initial-state");
+  var parsedInitial = initialStateEl ? JSON.parse(initialStateEl.textContent || "null") : null;
+  if (parsedInitial && parsedInitial.status === "ok") INITIAL_HEALTH = parsedInitial;
+} catch (e) { INITIAL_HEALTH = null; }
 function wsUrl(sessionId) {
   var u = new URL(API);
   u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
@@ -807,7 +819,9 @@ function newSessionId() {
 var state = {
   sessionId: newSessionId(),
   ws: null, wsOpen: false, reconnectMs: 1000, reconnectTimer: null,
-  online: false, rulesOnly: null,
+  online: !!INITIAL_HEALTH, rulesOnly: INITIAL_HEALTH ? !!INITIAL_HEALTH.rules_only_mode : null,
+  healthFetchSucceeded: false, connectingForStream: false, asking: false,
+  lastTransport: INITIAL_HEALTH ? "injected" : "unknown",
   cards: new Map(),           // sub_query_id -> card record
   colorSeq: 0,
   answerVersion: 0, finalSent: false, answerAfterFinal: false,
@@ -1220,7 +1234,7 @@ function clearBench() {
 }
 
 /* ---------- HTTP helpers ---------- */
-function fetchJSON(path, options, timeoutMs) {
+function fetchJSON(path, options, timeoutMs, allowRelativeFallback) {
   var opts = options || {};
   opts.cache = "no-store";
   opts.credentials = "same-origin";
@@ -1232,8 +1246,17 @@ function fetchJSON(path, options, timeoutMs) {
     opts.signal = ctrl.signal;
     timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 6000);
     return fetch(url, opts).then(function (res) {
-      if (!res.ok) throw new Error("HTTP " + res.status + " from " + url);
-      return res.json();
+      if (res.ok) return res.json();
+      return res.text().then(function (body) {
+        var detail = body;
+        try {
+          var parsed = JSON.parse(body);
+          detail = parsed.detail || parsed.message || body;
+          if (typeof detail !== "string") detail = JSON.stringify(detail);
+        } catch (e) { /* keep raw body */ }
+        throw new Error("HTTP " + res.status + " from " + url +
+          (detail ? ": " + String(detail).slice(0, 300) : ""));
+      });
     });
   }
   return attempt(API + path).then(function (data) {
@@ -1241,10 +1264,12 @@ function fetchJSON(path, options, timeoutMs) {
   }, function (err) {
     /* Relative-path fallback: if the absolute-origin request fails
        (stale cached page, odd proxying, origin mismatch), retry the
-       same path relative to the page before giving up. Only for
-       idempotent GETs — never replay a POST. */
+       same path relative to the page before giving up. GETs are always
+       safe; /ask opts in explicitly because the server resets its
+       one-turn session, making a retry idempotent. */
     var isGet = !opts.method || opts.method === "GET";
-    if (!isGet || API === window.location.origin && path.charAt(0) !== "/") {
+    if ((!isGet && !allowRelativeFallback) ||
+        (API === window.location.origin && path.charAt(0) !== "/")) {
       clearTimeout(timer); throw err;
     }
     return attempt(path).then(function (data) {
@@ -1258,51 +1283,86 @@ function fetchJSON(path, options, timeoutMs) {
   });
 }
 function refreshControls() {
-  els.streamBtn.disabled = state.streaming || (!state.wsOpen && !state.online);
-  els.lateBtn.disabled = !state.wsOpen || state.streaming;
+  var hasQuestion = !!(els.question && els.question.value.trim());
+  /* Stream is the recovery path, not a reward for a healthy socket: it
+     stays enabled whenever there is a question. Clicking it tries WS
+     briefly, then falls back to POST /ask. */
+  els.streamBtn.disabled = !hasQuestion || state.streaming ||
+    state.connectingForStream || state.asking;
+  els.lateBtn.disabled = !state.wsOpen || state.streaming || state.asking;
   els.pauseBtn.disabled = !state.streaming || voiceActive;
   /* mic stays clickable while the backend wakes so it can explain itself;
      it is only hard-disabled when the browser has no SpeechRecognition */
   els.micBtn.disabled = !SpeechCtor || (state.streaming && !voiceActive);
 }
+if (els.question) els.question.addEventListener("input", refreshControls);
 
 /* ---------- health ---------- */
 var scenariosLoaded = false;
 var healthFailures = 0;
 var lastHealthError = "";
+function applyHealthReadouts(health) {
+  state.rulesOnly = !!health.rules_only_mode;
+  els.mode.textContent = state.rulesOnly ? "rules-only" : "LLM";
+  els.corpus.textContent = health.corpus_loaded
+    ? Number(health.index_chunks || 0).toLocaleString("en-IN") + " chunks"
+    : "not loaded";
+  els.version.textContent = health.version ? "v" + health.version : "—";
+  els.footerMode.textContent = state.rulesOnly
+    ? "mode — rules-only: deterministic synthesis, no LLM calls; citations still verifier-checked"
+    : "mode — LLM synthesis enabled; every claim still passes the citation verifier";
+}
 function setHealth(health) {
-  state.online = !!health;
-  els.dot.className = "dot " + (health && state.wsOpen ? "on" : health ? "" : "off");
-  els.statusText.textContent = health ? "backend online"
-    : BACKEND_NOT_CONFIGURED ? "backend not configured"
-    : "backend waking…";
   var bannerTitle = els.banner.querySelector("b");
+  if (health) {
+    state.online = true;
+    els.dot.className = "dot" + (state.wsOpen ? " on" : "");
+    els.statusText.textContent = "backend online";
+    els.banner.classList.remove("show");
+    applyHealthReadouts(health);
+    if (!scenariosLoaded) fetchScenarios();
+    return;
+  }
+
+  /* Navigation succeeded and the server injected live health, but fetch is
+     blocked. That is a transport failure, not evidence the backend is
+     asleep: keep the injected online/corpus/mode readouts and say exactly
+     what failed. Stream remains available and will try HTTP /ask. */
+  if (INITIAL_HEALTH && !state.healthFetchSucceeded && !BACKEND_NOT_CONFIGURED) {
+    state.online = true;
+    els.dot.className = "dot" + (state.wsOpen ? " on" : "");
+    els.statusText.textContent = healthFailures && !state.wsOpen
+      ? "backend online · live link retrying" : "backend online";
+    applyHealthReadouts(INITIAL_HEALTH);
+    if (bannerTitle) bannerTitle.textContent = "Live link blocked";
+    if (els.offlineText) {
+      els.offlineText.textContent = healthFailures
+        ? "Server status was injected into this page, but " + healthFailures +
+          " health fetch(es) failed. Last error: " + (lastHealthError || "unknown") +
+          ". Stream is still enabled: it tries WebSocket briefly, then POST /ask."
+        : "Server status was injected into this page. Stream is enabled even if fetch/WebSocket are blocked.";
+    }
+    els.banner.classList.toggle("show", healthFailures > 0);
+    return;
+  }
+
+  state.online = false;
+  els.dot.className = "dot off";
+  els.statusText.textContent = BACKEND_NOT_CONFIGURED
+    ? "backend not configured" : "backend waking…";
   if (bannerTitle) bannerTitle.textContent = BACKEND_NOT_CONFIGURED
     ? "Backend not configured" : "Backend waking…";
-  if (!health && els.offlineText) {
+  if (els.offlineText) {
     els.offlineText.textContent = BACKEND_NOT_CONFIGURED
       ? "This static page has no backend configured yet (API_BASE is empty). The live bench needs the prism server — see the repo README deploy section."
       : healthFailures >= 3
         ? "Still retrying — " + healthFailures + " health checks failed. Last error: " +
-          (lastHealthError || "unknown") + ". If /health opens directly, hard-refresh (Ctrl+Shift+R)."
+          (lastHealthError || "unknown") + ". Stream remains enabled and will try POST /ask."
         : "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own.";
   }
-  els.banner.classList.toggle("show", !health);
-  if (health) {
-    state.rulesOnly = !!health.rules_only_mode;
-    els.mode.textContent = state.rulesOnly ? "rules-only" : "LLM";
-    els.corpus.textContent = health.corpus_loaded
-      ? Number(health.index_chunks || 0).toLocaleString("en-IN") + " chunks"
-      : "not loaded";
-    els.version.textContent = health.version ? "v" + health.version : "—";
-    els.footerMode.textContent = state.rulesOnly
-      ? "mode — rules-only: deterministic synthesis, no LLM calls; citations still verifier-checked"
-      : "mode — LLM synthesis enabled; every claim still passes the citation verifier";
-    if (!scenariosLoaded) fetchScenarios();
-  } else {
-    els.mode.textContent = "—"; els.corpus.textContent = "—"; els.version.textContent = "—";
-    els.footerMode.textContent = "mode — unknown while the backend is offline";
-  }
+  els.banner.classList.add("show");
+  els.mode.textContent = "—"; els.corpus.textContent = "—"; els.version.textContent = "—";
+  els.footerMode.textContent = "mode — unknown while the backend is offline";
 }
 var healthInFlight = false;
 var healthTimer = null;
@@ -1339,11 +1399,13 @@ function pollHealth() {
     if (settled) return;
     settled = true; clearTimeout(watchdog);
     healthFailures = 0; lastHealthError = "";
-    var wasOnline = state.online;
+    var firstFetchSuccess = !state.healthFetchSucceeded;
+    state.healthFetchSucceeded = true;
+    state.lastTransport = "fetch";
     healthInFlight = false;
     healthRetryMs = 1000;
     setHealth(health);
-    if (!wasOnline) fetchMetrics(false);
+    if (firstFetchSuccess) fetchMetrics(false);
     if (!state.wsOpen && !state.reconnectTimer) connectWs();
     refreshControls();
     scheduleHealth(15000); /* periodic re-probe while online */
@@ -1526,7 +1588,7 @@ function finishStream() {
 function beginRun(text) {
   cancelSpeech();
   var reformat = !!text && /\b(repeat|reformat|bullet|shorter|summar|say that again)\b/i.test(text);
-  if (state.answerVersion > 0 && !reformat) {
+  if (state.answerVersion > 0 && !reformat && state.wsOpen && state.ws) {
     state.ws.send(JSON.stringify({ type: "reset" }));
     logEvent("session", "new question — server session reset first (late details patch instead)");
   }
@@ -1541,20 +1603,8 @@ function beginRun(text) {
   state.runStart = performance.now();
   state.clockS = 0;
 }
-els.streamBtn.addEventListener("click", function () {
-  var text = els.question.value.trim();
-  if (!text) { els.question.focus(); return; }
-  if (!state.wsOpen) {
-    logEvent("stream", "socket connecting — will stream once connected", "hot");
-    connectWs();
-    var tries = 0;
-    var waitOpen = setInterval(function () {
-      tries++;
-      if (state.wsOpen) { clearInterval(waitOpen); els.streamBtn.click(); }
-      else if (tries > 40) { clearInterval(waitOpen); logEvent("stream", "socket did not connect — check connection and retry", "hot"); }
-    }, 500);
-    return;
-  }
+function startWsStream(text) {
+  state.lastTransport = "websocket";
   beginRun(text);
   state.queue = splitChunks(text);
   state.queueIdx = 0; state.paused = false; state.streaming = true;
@@ -1566,6 +1616,115 @@ els.streamBtn.addEventListener("click", function () {
   refreshControls(); refreshBadges(); paintEcho();
   logEvent("stream", "question split into " + state.queue.length + " chunks");
   sendNext();
+}
+function renderAskResponse(data) {
+  /* Reuse the exact WS renderers: /ask returns the same controller,
+     decomposition, claims/citations and retrieval telemetry payloads. */
+  if (data.controller && data.controller.decision) {
+    handleWs("controller_decision", data.controller);
+  }
+  handleWs("decomposition", {
+    sub_queries: data.sub_queries || [],
+    is_refinement: false
+  });
+  state.finalSent = true; state.answerAfterFinal = false;
+  handleWs("answer_complete", {
+    version: data.answer_version,
+    answer: data.answer,
+    claims: data.claims || [],
+    citations: data.citations || [],
+    uncertainty: data.uncertainty || ""
+  });
+  if (data.answer_diff) handleWs("answer_diff", data.answer_diff);
+  var tr = data.turn_record || {};
+  handleWs("turn_record", {
+    retrieval_events: data.retrieval_events || tr.retrieval_events || [],
+    answer: data.answer,
+    answer_version: data.answer_version,
+    citations: data.citations || [],
+    uncertainty: data.uncertainty || "",
+    end_to_end_ms: data.end_to_end_ms || tr.end_to_end_ms || data.duration_ms
+  });
+  els.answerMeta.textContent = "HTTP fallback · " + fmtMs(data.duration_ms) +
+    " wall · e2e " + fmtMs(data.end_to_end_ms) + " · " +
+    (data.claims || []).length + " claims · " +
+    (data.citations || []).length + " citations";
+}
+function runHttpAsk(text, reason) {
+  if (state.asking) return;
+  state.asking = true;
+  state.lastTransport = "http_fallback";
+  beginRun(text);
+  state.queue = splitChunks(text);
+  state.queueIdx = state.queue.length;
+  state.queue.forEach(function (c) {
+    var chip = h("span", "chunk sent", c);
+    els.echo.appendChild(chip);
+  });
+  els.echo.classList.add("show");
+  els.streamBtn.textContent = "Asking via HTTP…";
+  setController("RETRIEVE", "http_fallback");
+  els.chipReason.textContent = reason + " — POST /ask running the same pipeline";
+  refreshControls(); refreshBadges();
+  logEvent("fallback", reason + " — POST /ask (same decomposition, retrieval, verifier)", "hot");
+  fetchJSON("/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question: text, session_id: state.sessionId })
+  }, 60000, true).then(function (data) {
+    state.asking = false;
+    state.online = true;
+    if (INITIAL_HEALTH) setHealth(INITIAL_HEALTH);
+    renderAskResponse(data);
+    els.streamBtn.textContent = "Stream again ▸";
+    logEvent("fallback", "POST /ask complete · " + (data.citations || []).length +
+      " citations · " + fmtMs(data.duration_ms), "good");
+    refreshControls(); refreshBadges();
+  }, function (err) {
+    state.asking = false;
+    var message = err && err.message ? err.message : String(err);
+    els.streamBtn.textContent = "Retry Stream ▸";
+    els.answerBody.textContent = "HTTP fallback failed: " + message +
+      ". The question is still in the box — press Retry Stream to try WebSocket, then POST /ask again.";
+    els.answerBody.classList.remove("empty");
+    els.answerMeta.textContent = "exact transport error shown · nothing was rendered as an answer";
+    els.chipReason.textContent = "fallback error · " + message;
+    var bannerTitle = els.banner.querySelector("b");
+    if (bannerTitle) bannerTitle.textContent = "Transport failed";
+    if (els.offlineText) {
+      els.offlineText.textContent = "WebSocket did not open and POST /ask failed: " +
+        message + ". Press Retry Stream; if /health opens directly, the browser/proxy is blocking page requests.";
+    }
+    els.banner.classList.add("show");
+    logEvent("fallback", "POST /ask failed · " + message + " — retry is enabled", "hot");
+    refreshControls(); refreshBadges();
+  });
+}
+els.streamBtn.addEventListener("click", function () {
+  var text = els.question.value.trim();
+  if (!text) { els.question.focus(); refreshControls(); return; }
+  if (state.streaming || state.connectingForStream || state.asking) return;
+  if (state.wsOpen) { startWsStream(text); return; }
+
+  /* WS remains primary, but only for a bounded ~3s. A dead upgrade must
+     never strand the bench: after that, the same question goes to /ask. */
+  state.connectingForStream = true;
+  els.streamBtn.textContent = "Connecting…";
+  refreshControls();
+  logEvent("stream", "socket not open — trying WebSocket for up to 3s, then HTTP fallback", "hot");
+  if (!BACKEND_NOT_CONFIGURED) connectWs();
+  var started = Date.now();
+  var waitOpen = setInterval(function () {
+    if (state.wsOpen) {
+      clearInterval(waitOpen);
+      state.connectingForStream = false;
+      startWsStream(text);
+    } else if (Date.now() - started >= 3000) {
+      clearInterval(waitOpen);
+      state.connectingForStream = false;
+      runHttpAsk(text, "WebSocket did not open within 3s");
+    }
+  }, 100);
 });
 els.pauseBtn.addEventListener("click", function () {
   if (!state.streaming) return;
@@ -1602,6 +1761,7 @@ var SAMPLES = {
 document.querySelectorAll("[data-sample]").forEach(function (btn) {
   btn.addEventListener("click", function () {
     els.question.value = SAMPLES[btn.dataset.sample] || "";
+    refreshControls();
     if (btn.dataset.sample === "repeat" && state.answerVersion === 0) {
       els.chipReason.textContent = "suppression needs a prior answer — stream S·1 or S·2 first, then this";
     }
@@ -2003,6 +2163,10 @@ function safeInit(name, fn) {
     if (window.console) console.error("prism init step failed:", name, e);
   }
 }
+safeInit("initialHealth", function () {
+  if (INITIAL_HEALTH) setHealth(INITIAL_HEALTH);
+  refreshControls();
+});
 safeInit("pollHealth", pollHealth);
 safeInit("connectWs", function () { if (!BACKEND_NOT_CONFIGURED) connectWs(); });
 safeInit("renderCards", function () { renderCards(false); });
