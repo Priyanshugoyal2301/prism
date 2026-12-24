@@ -39,6 +39,19 @@ class TelemetryWriter:
         # Sliding window for rate metrics (last 1000 events)
         self._recent: deque[TelemetryEvent] = deque(maxlen=1000)
 
+    def _ensure_open(self) -> None:
+        """Reopen after app shutdown if this singleton is reused.
+
+        TestClient/lifespan shutdown closes the file, but the process-wide
+        writer can legitimately be used again by a restarted app or later
+        pipeline call. Telemetry must never crash the answer path.
+        """
+        if self._log_file.closed:
+            self._log_path.parent.mkdir(parents=True, exist_ok=True)
+            self._log_file = open(
+                self._log_path, "a", encoding="utf-8", buffering=1
+            )
+
     async def emit(
         self,
         event_type: TelemetryEventType,
@@ -53,6 +66,7 @@ class TelemetryWriter:
             payload=dict(payload),
         )
         async with self._lock:
+            self._ensure_open()
             line = event.model_dump_json()
             self._log_file.write(line + "\n")
             self._session_events[session_id].append(event)
@@ -73,6 +87,7 @@ class TelemetryWriter:
             session_id=session_id,
             payload=dict(payload),
         )
+        self._ensure_open()
         line = event.model_dump_json()
         self._log_file.write(line + "\n")
         self._session_events[session_id].append(event)
@@ -126,7 +141,8 @@ class TelemetryWriter:
         self._session_events.pop(session_id, None)
 
     def close(self) -> None:
-        self._log_file.close()
+        if not self._log_file.closed:
+            self._log_file.close()
 
 
 # ── Module-level singleton ──────────────────────────────────────────────────
