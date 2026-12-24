@@ -28,7 +28,7 @@ class TestCitationVerifier:
         self.verifier = CitationVerifier()
 
     def _run(self, coro):
-        return asyncio.get_event_loop().run_until_complete(coro)
+        return asyncio.run(coro)
 
     def test_hallucinated_id_is_rejected(self):
         """Doc_999 is not in pool → must be rejected. Gate G4: zero hallucinated IDs."""

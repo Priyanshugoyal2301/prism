@@ -30,6 +30,8 @@ class DenseIndex:
         self._index = None  # FAISS index
         self._chunks: list[Chunk] = []
         self._embeddings: Optional[np.ndarray] = None
+        self.available: bool = False
+        self.unavailable_reason: str = "not built yet"
 
     def _load_model(self) -> None:
         if self._model is not None:
@@ -41,10 +43,26 @@ class DenseIndex:
         print(f"[DenseIndex] Model loaded in {(time.perf_counter()-t0):.2f}s")
 
     def build(self, chunks: list[Chunk]) -> None:
-        """Encode all chunks and build the FAISS index."""
-        import faiss
+        """Encode all chunks and build the FAISS index.
 
-        self._load_model()
+        Degrades to unavailable (BM25-only retrieval) instead of raising
+        when faiss / sentence-transformers are missing, the embedding
+        model cannot be downloaded, or the corpus is empty.
+        """
+        self._chunks = chunks
+        if not chunks:
+            self.available = False
+            self.unavailable_reason = "empty corpus"
+            print("[DenseIndex] No chunks; dense retrieval unavailable.")
+            return
+        try:
+            import faiss
+            self._load_model()
+        except Exception as e:
+            self.available = False
+            self.unavailable_reason = f"{type(e).__name__}: {e}"
+            print(f"[DenseIndex] Unavailable, falling back to BM25 only: {e}")
+            return
         self._chunks = chunks
 
         texts = [c.text for c in chunks]
@@ -70,10 +88,15 @@ class DenseIndex:
         else:
             self._index = faiss.IndexFlatIP(dim)  # exact cosine
         self._index.add(self._embeddings)
+        self.available = True
+        self.unavailable_reason = ""
         print(f"[DenseIndex] FAISS index built: {dim}d, {len(chunks)} vectors")
 
     def embed_query(self, text: str) -> np.ndarray:
-        """Embed a single query string."""
+        """Embed a single query string. Raises if dense is unavailable;
+        callers (drift, orthogonality) treat that as signal-absent."""
+        if not self.available:
+            raise RuntimeError(f"Dense index unavailable: {self.unavailable_reason}")
         self._load_model()
         prefix = "Represent this question for searching relevant passages: " if "bge" in self._model_name.lower() else ""
         vec = self._model.encode(
@@ -85,8 +108,8 @@ class DenseIndex:
 
     def query(self, text: str, top_k: int = 20) -> list[RetrievalResult]:
         """Return top-k chunks ranked by cosine similarity."""
-        if self._index is None:
-            raise RuntimeError("DenseIndex.build() has not been called.")
+        if not self.available or self._index is None or not self._chunks:
+            return []
         q_vec = self.embed_query(text).reshape(1, -1)
         scores, indices = self._index.search(q_vec, min(top_k, len(self._chunks)))
         results: list[RetrievalResult] = []

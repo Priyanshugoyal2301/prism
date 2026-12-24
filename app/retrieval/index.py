@@ -105,8 +105,11 @@ class CorpusLoader:
                 line = line.strip()
                 if not line:
                     continue
-                raw = json.loads(line)
-                docs.append(self._parse_raw_doc(raw, path, i))
+                try:
+                    raw = json.loads(line)
+                    docs.append(self._parse_raw_doc(raw, path, i))
+                except Exception as e:
+                    print(f"[CorpusLoader] Warning: skipped line {i} in {path}: {e}")
         return docs
 
     def _load_json(self, path: Path) -> list[Document]:
@@ -117,11 +120,15 @@ class CorpusLoader:
         return [self._parse_raw_doc(raw, path, 0)]
 
     def _parse_raw_doc(self, raw: dict, path: Path, idx: int) -> Document:
+        if not isinstance(raw, dict):
+            raise ValueError(f"corpus entry is not an object: {type(raw).__name__}")
         doc_id = raw.get("doc_id") or raw.get("id") or f"Doc_{path.stem}_{idx:03d}"
         title = raw.get("title") or raw.get("name") or doc_id
         sections_raw = raw.get("sections") or raw.get("chunks") or []
         sections = []
         for j, s in enumerate(sections_raw):
+            if not isinstance(s, dict):
+                continue
             sections.append(Section(
                 section_id=s.get("id") or s.get("section_id") or f"§{j+1}",
                 heading=s.get("heading") or s.get("title") or f"Section {j+1}",
@@ -330,7 +337,10 @@ class IndexManager:
         self._dense.build(self._chunks)
 
         self._build_time_s = time.perf_counter() - t0
-        self._loaded = True
+        self._loaded = bool(self._chunks)
+        if not self._loaded:
+            print("[IndexManager] WARNING: corpus produced no chunks; "
+                  "retrieval will return no hits until a corpus is added.")
         print(f"[IndexManager] Index built in {self._build_time_s:.2f}s")
 
     @property

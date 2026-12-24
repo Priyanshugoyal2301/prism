@@ -38,13 +38,17 @@ class BM25Index:
     def build(self, chunks: list[Chunk]) -> None:
         """Build the BM25 index from a list of chunks."""
         self._chunks = chunks
+        if not chunks:
+            self._index = None
+            print("[BM25Index] No chunks; sparse retrieval unavailable.")
+            return
         corpus_tokens = [_tokenize(c.text) for c in chunks]
         self._index = BM25Okapi(corpus_tokens, k1=self._k1, b=self._b)
 
     def query(self, text: str, top_k: int = 20) -> list[RetrievalResult]:
         """Return top-k chunks ranked by BM25 score."""
-        if self._index is None:
-            raise RuntimeError("BM25Index.build() has not been called.")
+        if self._index is None or not self._chunks:
+            return []
         query_tokens = _tokenize(text)
         if not query_tokens:
             return []
