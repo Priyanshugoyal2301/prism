@@ -1,5 +1,5 @@
 # RESEARCH_LOG.md — Research Spikes & Ablation Results
-**Project:** Streaming Live RAG Engine · Samsung PRISM GenAI Hackathon 3.0 · Theme 4
+**Project:** Streaming Live RAG Engine · Streaming Live RAG
 
 Each spike records: hypothesis, what was built, how it was measured, the result (including negative), and whether it was adopted. Negative results are explicitly valuable — they become our ablation material for judges.
 

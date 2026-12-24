@@ -1,5 +1,5 @@
 # Architecture Brief — Streaming Live RAG Engine
-**Samsung PRISM GenAI Hackathon 3.0 · Theme 4**
+**Streaming Live RAG**
 Version: 1.0 | Date: 2026-09-21
 
 ---

@@ -1,5 +1,5 @@
 # DECISIONS.md — Architecture & Implementation Decisions Log
-**Project:** Streaming Live RAG Engine · Samsung PRISM GenAI Hackathon 3.0 · Theme 4
+**Project:** Streaming Live RAG Engine · Streaming Live RAG
 
 Every deviation from the official brief, from our draft docs, or a non-obvious design choice is logged here with a measured or reasoned justification. Judges and reviewers can trace every trade-off.
 
@@ -64,7 +64,7 @@ Every deviation from the official brief, from our draft docs, or a non-obvious d
 ## D-008 — Provider-agnostic LLMClient using OpenAI-compatible REST API
 **Date:** 2026-09-21  
 **Decision:** `LLMClient` sends requests to any OpenAI-compatible endpoint (`/v1/chat/completions`). Provider is switched by changing `LLM_BASE_URL` + `LLM_API_KEY` in `.env`. Supports: OpenAI, Gemini (via Vertex AI or AI Studio OpenAI compat layer), Mistral, Groq, Ollama.  
-**Rationale:** No provider is mandated for Theme 4. This approach requires zero code changes to switch.
+**Rationale:** No provider is mandated for this project. This approach requires zero code changes to switch.
 
 ---
 
