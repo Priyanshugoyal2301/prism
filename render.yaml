@@ -1,0 +1,33 @@
+# render.yaml — Render Blueprint for the prism backend (free tier).
+#
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repo.
+# The static frontend is hosted separately on GitHub Pages
+# (.github/workflows/pages.yml); after this service is live, set
+# API_BASE in frontend/index.html to this service's URL and push.
+#
+# Free-tier notes: 512 MB RAM, so the image installs the slim
+# BM25-only dependencies (requirements-deploy.txt). Dense retrieval
+# (BGE-small + FAISS) needs a paid instance with more memory.
+# The service sleeps after ~15 min idle; first request can take
+# ~50 s to wake. Free instance hours are shared across the account.
+
+services:
+  - type: web
+    name: prism-rag
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: AUTH_MODE
+        value: open
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_TEXT
+        value: "false"
+      - key: CORS_ORIGINS
+        value: https://priyanshugoyal2301.github.io,http://localhost:8000,http://127.0.0.1:8000
+      # Optional: set LLM_API_KEY in the Render dashboard to enable
+      # LLM synthesis. Blank = rules-only mode, fully functional.
+      - key: LLM_API_KEY
+        sync: false

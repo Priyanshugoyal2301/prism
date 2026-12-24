@@ -8,39 +8,37 @@ RUN groupadd -r raguser && useradd -r -g raguser raguser
 
 WORKDIR /app
 
-# Install system dependencies
+# curl for the health check only; no compiler needed for slim deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies (pinned)
-COPY requirements.lock ./
+# Slim BM25-only dependencies for free-tier hosting (512 MB RAM).
+# Dense retrieval (BGE-small + FAISS) is optional: install
+# requirements.lock instead on a host with >512 MB and the engine
+# enables it automatically; without it, BM25-only fallback applies.
+COPY requirements-deploy.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.lock
-
-# Pre-download embedding model during build (so startup is fast offline)
-# BGE-small-en-v1.5 (~130MB) — no external knowledge, just the embedding model
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5')"
+    pip install --no-cache-dir -r requirements-deploy.txt
 
 # Copy application code
 COPY app/ ./app/
 COPY frontend/ ./frontend/
 COPY bench/ ./bench/
+COPY data/ ./data/
 COPY .env.example ./
 
 # Create directories
 RUN mkdir -p data/corpus logs && \
     chown -R raguser:raguser /app
 
-# Switch to non-root user
 USER raguser
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
-
+# Hosting platforms (Render etc.) inject $PORT; default 8000 locally.
+ENV PORT=8000
 EXPOSE 8000
 
-# Start the application
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f "http://localhost:${PORT}/health" || exit 1
+
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]

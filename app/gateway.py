@@ -396,10 +396,18 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
     try:
         while True:
             raw = await ws.receive_text()
+            if len(raw) > 65536:
+                await ws_send("error", {"code": "frame_too_large",
+                                        "message": "Frame exceeds 64 KB limit"})
+                continue
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 await ws_send("error", {"code": "invalid_json", "message": "Expected JSON"})
+                continue
+            if not isinstance(msg, dict):
+                await ws_send("error", {"code": "invalid_message",
+                                        "message": "Expected a JSON object"})
                 continue
 
             msg_type = msg.get("type", "chunk")
@@ -427,6 +435,15 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
                 continue
 
             # Regular chunk
+            text = msg.get("text", "")
+            if not isinstance(text, str):
+                await ws_send("error", {"code": "validation_error",
+                                        "message": "text must be a string"})
+                continue
+            if len(text) > get_settings().max_chunk_length:
+                await ws_send("error", {"code": "chunk_too_large",
+                                        "message": f"Chunk exceeds {get_settings().max_chunk_length} characters"})
+                continue
             chunk_counter += 1
             try:
                 chunk = ChunkEvent(
@@ -534,7 +551,10 @@ async def run_replay(request: ReplayRequest) -> ReplayResponse:
 
 def _load_scenario(scenario_name: str, session_id: str) -> list[ChunkEvent]:
     """Load a bundled scenario from bench/scenarios/."""
-    scenario_dir = Path("bench/scenarios")
+    scenario_dir = Path("bench/scenarios").resolve()
+    # Reject path traversal: scenario names are bare stems only.
+    if "/" in scenario_name or "\\" in scenario_name or ".." in scenario_name:
+        raise ValueError(f"Invalid scenario name: {scenario_name!r}")
     # Try exact name first, then with .jsonl extension
     candidates = [
         scenario_dir / scenario_name,

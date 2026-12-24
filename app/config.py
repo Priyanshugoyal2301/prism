@@ -79,7 +79,13 @@ class Settings(BaseSettings):
     app_api_token: str = ""
     debug_admin: bool = False
     admin_token: str = ""
-    cors_origins: str = "*"
+    # Comma-separated browser origins allowed to call the API.
+    # Default: the GitHub Pages frontend + local dev. Override with
+    # the CORS_ORIGINS env var (e.g. "*" only for local experiments).
+    cors_origins: str = (
+        "https://priyanshugoyal2301.github.io,"
+        "http://localhost:8000,http://127.0.0.1:8000"
+    )
     max_chunk_length: int = 2000
     rate_limit_chunks_per_sec: int = 20
     rate_limit_sessions_per_min: int = 30

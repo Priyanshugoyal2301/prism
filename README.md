@@ -1,33 +1,75 @@
-# Streaming Live RAG Engine
-**Samsung PRISM GenAI Hackathon 3.0 · Theme 4**
+# prism — Streaming Live RAG
 
-An event-driven RAG system that starts retrieving *before* the user finishes speaking, decomposes compound queries into parallel sub-queries, synthesises one grounded cited answer, and refines it surgically when a late detail arrives — without restarting.
+**Retrieval that starts before you finish speaking.** prism streams transcript
+chunks over WebSocket, decides *when* to retrieve, splits compound questions
+into parallel sub-queries, and answers with verified citations — then patches
+the answer in place when a late detail arrives, instead of restarting.
+
+Built for Samsung PRISM GenAI Hackathon 3.0 · Theme 4. Runs fully offline in
+rules-only mode (no LLM key); add a key for LLM synthesis.
+
+> **Screenshot:** _placeholder — demo console capture to be added after deploy._
+> Run it locally and open http://localhost:8000 to see the live console.
 
 ---
 
-## Quick Start (One Command)
+## Quick Start
 
 ```bash
-# 1. Clone and enter the repo
-git clone <repo-url> && cd prism-streaming-rag
-
-# 2. Copy environment template (LLM key is optional — runs in rules-only mode without it)
-cp .env.example .env
-# Edit .env and set LLM_API_KEY=<your-key> for LLM synthesis (optional)
-
-# 3. Add your corpus (or use the demo corpus)
-# Real corpus: place files in data/corpus/  (JSONL/JSON/Markdown/TXT)
-# Demo corpus is already at data/corpus/demo_corpus.json
-
-# 4. Start everything
-docker compose up
-
-# App is live at http://localhost:8000
-# API docs at http://localhost:8000/api/docs
+git clone https://github.com/Priyanshugoyal2301/prism.git
+cd prism
+docker compose up --build
+# Demo console:  http://localhost:8000
+# API docs:      http://localhost:8000/api/docs
+# Health:        http://localhost:8000/health
 ```
 
-**No manual steps. No LLM key required for G1 reproducibility.**
+The demo corpus (`data/corpus/demo_corpus.json`, 18 synthetic policy
+documents) is committed, so a fresh clone answers questions immediately.
+No LLM key is required: without one the engine runs rules-only extractive
+synthesis. To enable LLM synthesis, copy `.env.example` to `.env` and set
+`LLM_API_KEY` (OpenAI-compatible or Gemini).
 
+Without Docker:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install fastapi "uvicorn[standard]" websockets pydantic \
+  pydantic-settings rank-bm25 numpy httpx structlog
+uvicorn app.main:app --port 8000
+```
+
+Dense retrieval (BGE-small + FAISS) activates automatically when
+`sentence-transformers` and `faiss-cpu` are installed
+(`pip install -r requirements.lock`); without them the engine degrades
+gracefully to BM25-only and says so in the startup log.
+
+**Try it:** open the console, pick the *workshop in Pune* scenario, and watch
+the provisional answer, sub-queries, citation heat chips, and the v1 → v2
+refinement patch stream in.
+
+---
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Transcript chunks<br/>WebSocket / replay] --> B[Retrieval controller<br/>WAIT · NO_RETRIEVAL · RETRIEVE]
+    B --> C[Multi-intent decomposer<br/>1..N orthogonal sub-queries]
+    C --> D[Hybrid retrieval per sub-query<br/>BM25 + BGE-small + FAISS, RRF fusion]
+    D --> E[Grounded synthesis<br/>claims with Doc_ID citations]
+    E --> F[Citation verifier<br/>ID existence + support scoring]
+    F --> G[Session claim graph<br/>versioned answers, delta patching]
+    G --> H[JSONL telemetry<br/>every stage traced]
+```
+
+Key ideas: provisional retrieval fires on a stable partial utterance;
+compound questions decompose into parallel sub-queries with an
+orthogonality guard; a late constraint re-retrieves only the affected
+sub-query and patches claims (delta, not restart); every citation is
+checked against the retrieved pool, so hallucinated Doc IDs are rejected.
+
+---
 ---
 
 ## Architecture at a Glance
@@ -63,11 +105,15 @@ Transcript chunks (WS / replay)
 | Gate | Target | Status |
 |------|--------|--------|
 | G1 Reproducibility | `docker compose up` works offline | ✅ |
-| G2 Early retrieval | ≥80% of eligible queries start before utterance end | Measured via `bench/replay.py` |
-| G3 Multi-intent | ≥70% of compound utterances → ≥2 correct sub-intents | Measured via `bench/replay.py` |
-| G4 Grounding | ≥85% citation support; 0 hallucinated Doc IDs | Citation verifier enforces |
-| G5 Refinement | Delta-only update, no full restart | Claim graph patch ops |
-| G6 Telemetry | 100% trace coverage | All stages instrumented |
+| G2 Early retrieval | Retrieval starts before utterance end | 3/3 scenarios (offline replay) |
+| G3 Multi-intent | Compound utterance → ≥2 sub-queries | 2/2 eligible scenarios |
+| G4 Grounding | 0 hallucinated Doc IDs | 3/3 cited; verifier rejects unknown IDs |
+| G5 Refinement | Delta-only update, no full restart | 2/2 eligible scenarios |
+| G6 Telemetry | 100% trace coverage | 3/3 scenarios |
+
+**Latency, honestly:** ~160 ms end-to-end was measured in offline replay
+(n=3 scripted scenarios, rules-only mode, dense retrieval on). It is not a
+live-traffic number. Reproduce with `python bench/replay.py --all`.
 
 ---
 
@@ -89,7 +135,7 @@ python bench/replay.py --scenario scenario_02_late_detail_trip --verbose
 ## Running Tests
 
 ```bash
-pytest tests/ -v
+pytest tests/ -v   # 46 tests, incl. failure-path hardening
 ```
 
 ---
@@ -129,7 +175,8 @@ The loader accepts files in `data/corpus/`. Supported formats:
 **Markdown** (.md): `##` headings become section boundaries.
 **TXT**: Treated as a single-section document.
 
-> **TODO(SCHEMA):** Adapt the loader once the official corpus format is confirmed. The adapter is in `app/retrieval/index.py:CorpusLoader`.
+Corrupt entries are skipped with a warning; an empty or missing corpus
+boots the server with retrieval disabled rather than crashing.
 
 ---
 
@@ -195,11 +242,54 @@ bench/
   replay.py            CLI replay + G2-G6 metrics
   generate_streams.py  Synthetic stream generator (dev/eval set)
   scenarios/           Bundled JSONL scenario files
-data/corpus/           Corpus files (not committed)
+data/corpus/           Demo corpus (committed); swap in your own
 docs/                  Architecture brief, benchmark report, telemetry schema
-frontend/              Demo console (static HTML/JS)
+frontend/              Demo console (static HTML/JS, GitHub Pages)
+render.yaml            Render Blueprint (free backend service)
+requirements-deploy.txt  Slim BM25-only deps for free-tier hosting
 tests/                 Unit tests
 ```
+
+---
+
+## Deploy (free tier, split hosting)
+
+The demo is split in two, both on free plans:
+
+| Piece | Host | Config |
+|-------|------|--------|
+| Static frontend (`frontend/`) | GitHub Pages | `.github/workflows/pages.yml` |
+| FastAPI backend | Render free web service | `render.yaml` + `Dockerfile` |
+
+**Backend (Render):** dashboard → New → Blueprint → pick this repo.
+`render.yaml` creates a free Docker service with `/health` as the health
+check, `AUTH_MODE=open`, and `CORS_ORIGINS` already allowing the Pages
+origin. The container binds `$PORT` (Render injects it; 8000 locally).
+Optionally set `LLM_API_KEY` in the dashboard for LLM synthesis —
+blank is fine, rules-only mode is fully functional.
+
+**Frontend (GitHub Pages):** one-time: repo Settings → Pages →
+Source: **GitHub Actions**. Then set `API_BASE` at the top of the
+script in `frontend/index.html` to the Render service URL
+(e.g. `https://prism-rag.onrender.com`) and push — the workflow
+publishes `frontend/` to `https://priyanshugoyal2301.github.io/prism/`.
+Until `API_BASE` is set, the page honestly shows "backend not
+configured" instead of pretending to connect. (Cloudflare Pages works
+as an alternative static host; add its origin to `CORS_ORIGINS`.)
+
+**Free-tier reality, stated plainly:**
+
+- Render free = 512 MB RAM. Dense retrieval (BGE-small + FAISS + torch)
+  does not fit, so the deploy image installs `requirements-deploy.txt`
+  (BM25-only) and the engine runs BM25 retrieval with the same
+  controller, decomposer, citation verifier and patching. Dense needs
+  a host with >512 MB: install `requirements.lock` there and it
+  activates automatically.
+- The backend sleeps after ~15 min idle; the first request can take
+  ~50 s to wake. The console shows a "backend waking" state and
+  retries on its own. Free instance hours are shared across the
+  Render account, so keep-alive pinging is only worth it during
+  review/demo hours, not 24×7.
 
 ---
 

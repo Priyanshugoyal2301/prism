@@ -81,12 +81,13 @@ def create_app() -> FastAPI:
     )
 
     # CORS
-    origins = [o.strip() for o in cfg.cors_origins.split(",")]
+    origins = [o.strip() for o in cfg.cors_origins.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
     )
 
     # ── Health ────────────────────────────────────────────────────────────
@@ -221,5 +222,10 @@ def _minimal_console_html() -> str:
 app = create_app()
 
 if __name__ == "__main__":
+    import os
+
     import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run(
+        "app.main:app", host="0.0.0.0",
+        port=int(os.environ.get("PORT", "8000")), reload=False,
+    )

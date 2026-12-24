@@ -94,7 +94,7 @@ class HybridRetriever:
 
     def _cache_key(self, session_id: str, query: str) -> str:
         norm = _normalise_query(query)
-        return hashlib.md5(f"{session_id}::{norm}".encode()).hexdigest()
+        return f"{session_id}::" + hashlib.md5(norm.encode()).hexdigest()
 
     def query(
         self,
@@ -122,8 +122,14 @@ class HybridRetriever:
             )
 
         t0 = time.perf_counter()
-        sparse_results = bm25_index.query(query, top_k=self._top_k)
-        dense_results = dense_index.query(query, top_k=self._top_k)
+        try:
+            sparse_results = bm25_index.query(query, top_k=self._top_k)
+        except Exception:
+            sparse_results = []
+        try:
+            dense_results = dense_index.query(query, top_k=self._top_k) if dense_index else []
+        except Exception:
+            dense_results = []
 
         # Tag results with sub_query_id
         for r in sparse_results:

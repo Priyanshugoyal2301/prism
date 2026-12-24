@@ -1,795 +1,1647 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Streaming Live RAG — Demo Console</title>
-  <meta name="description" content="Samsung PRISM GenAI Hackathon 3.0 Theme 4: Streaming Live RAG Engine Demo Console">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0a0a12;
-      --bg-card: #0f0f1e;
-      --bg-hover: #14142a;
-      --border: #1e1e3a;
-      --accent: #6366f1;
-      --accent-2: #8b5cf6;
-      --accent-3: #06b6d4;
-      --success: #10b981;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --text: #e0e0f0;
-      --text-muted: #6b7280;
-      --text-dim: #9ca3af;
-      --font: 'Inter', system-ui, sans-serif;
-      --mono: 'JetBrains Mono', 'Consolas', monospace;
-      --radius: 12px;
-      --radius-sm: 8px;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      font-size: 14px;
-      min-height: 100vh;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prism — retrieval that starts before you finish speaking</title>
+<meta name="description" content="prism is a streaming retrieval engine: it decides mid-utterance whether to retrieve, splits the question into sub-queries, and answers with verified citations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FAF8F3; --paper-2:#F3EFE5; --card:#FFFDF8;
+  --ink:#1A1712; --ink-2:#4C463C; --ink-3:#857D6D;
+  --line:#DED6C6; --line-2:#CBC1AB;
+  --signal:#D9481C; --signal-ink:#B53A14;
+  --amber:#A96F04; --teal:#0E7C7B; --blue:#2B5EA7; --violet:#6D4AC8; --rose:#B03A6B;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:"Newsreader",Georgia,"Times New Roman",serif;
+  --wrap:1220px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(rgba(26,23,18,.035) 1px,transparent 1px);
+  background-size:22px 22px;
+}
+::selection{background:var(--signal);color:#FFF7EE}
+a{color:var(--signal-ink);text-underline-offset:3px}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px;border-radius:2px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 28px}
+.mono{font-family:var(--mono)}
+.serif-i{font-family:var(--serif);font-style:italic;font-weight:500}
 
-    /* ── Header ── */
-    header {
-      display: flex; align-items: center; gap: 16px;
-      padding: 16px 24px;
-      background: linear-gradient(90deg, #0a0a12 0%, #0f0f1e 100%);
-      border-bottom: 1px solid var(--border);
-      position: sticky; top: 0; z-index: 100;
-    }
-    .logo {
-      display: flex; align-items: center; gap: 10px;
-    }
-    .logo-icon {
-      width: 36px; height: 36px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: flex; align-items: center; justify-content: center;
-      font-size: 18px;
-    }
-    .logo-text h1 { font-size: 15px; font-weight: 700; color: var(--text); }
-    .logo-text p { font-size: 11px; color: var(--text-muted); }
-    header .spacer { flex: 1; }
-    .status-pill {
-      display: flex; align-items: center; gap: 6px;
-      padding: 5px 12px; border-radius: 20px;
-      background: var(--bg-card); border: 1px solid var(--border);
-      font-size: 12px; color: var(--text-dim);
-    }
-    .status-dot {
-      width: 7px; height: 7px; border-radius: 50%;
-      background: var(--text-muted);
-      transition: background 0.3s;
-    }
-    .status-dot.connected { background: var(--success); box-shadow: 0 0 6px var(--success); }
-    .status-dot.error { background: var(--danger); }
+/* ---------- header ---------- */
+header.top{
+  position:sticky;top:0;z-index:50;
+  background:rgba(250,248,243,.92);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--ink);
+}
+.top-in{display:flex;align-items:center;gap:22px;height:54px;max-width:var(--wrap);margin:0 auto;padding:0 28px}
+.wordmark{display:flex;align-items:baseline;gap:9px;text-decoration:none;color:var(--ink)}
+.wordmark .mark{width:15px;height:14px;flex:none;align-self:center}
+.wordmark b{font-size:20px;font-weight:700;letter-spacing:-.02em}
+.wordmark span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.readouts{display:flex;gap:20px;margin-left:auto;font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--ink-2);white-space:nowrap}
+.readouts .ro{display:flex;align-items:center;gap:6px}
+.readouts .k{color:var(--ink-3);text-transform:uppercase;letter-spacing:.12em;font-size:9.5px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:none}
+.dot.on{background:var(--teal);box-shadow:0 0 0 3px rgba(14,124,123,.16)}
+.dot.off{background:var(--signal);box-shadow:0 0 0 3px rgba(217,72,28,.16)}
+nav.anchors{display:flex;gap:18px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+nav.anchors a{color:var(--ink-2);text-decoration:none}
+nav.anchors a:hover{color:var(--signal-ink)}
 
-    /* ── Layout ── */
-    .app {
-      display: grid;
-      grid-template-columns: 320px 1fr 320px;
-      grid-template-rows: auto 1fr;
-      gap: 0;
-      height: calc(100vh - 65px);
-    }
-    .sidebar { background: var(--bg-card); border-right: 1px solid var(--border); overflow-y: auto; }
-    .sidebar-right { background: var(--bg-card); border-left: 1px solid var(--border); overflow-y: auto; }
-    .main-panel { display: flex; flex-direction: column; overflow: hidden; }
+.banner{
+  display:none;border-bottom:1px solid var(--signal);background:#FBEDE6;color:#7A2A0E;
+  font-family:var(--mono);font-size:12px;padding:9px 0;
+}
+.banner.show{display:block}
+.banner .wrap{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.banner b{letter-spacing:.12em;text-transform:uppercase;font-size:10.5px}
 
-    /* ── Section headers ── */
-    .section-header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
-      text-transform: uppercase; color: var(--text-muted);
-    }
-    .section-header .badge {
-      background: var(--bg); border: 1px solid var(--border);
-      padding: 2px 8px; border-radius: 10px;
-      font-size: 10px; color: var(--text-dim);
-    }
+/* ---------- hero ---------- */
+.hero{padding:64px 0 0}
+.hero .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal-ink);display:flex;align-items:center;gap:12px;margin:0}
+.hero .kicker::after{content:"";height:1px;background:var(--line-2);flex:1}
+.hero h1{
+  font-size:clamp(38px,5.6vw,68px);line-height:1.04;letter-spacing:-.028em;font-weight:700;
+  margin:22px 0 0;max-width:15.5em;text-wrap:balance;
+}
+.hero h1 .serif-i{color:var(--signal);letter-spacing:-.01em}
+.hero .sub{margin:22px 0 0;max-width:62ch;font-size:17.5px;color:var(--ink-2)}
+.hero .sub b{color:var(--ink);font-weight:600}
+.hero .author{margin-top:18px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink-2)}
+.hero .author b{color:var(--ink);font-weight:600}
 
-    /* ── Input area ── */
-    .input-area {
-      padding: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    .session-row {
-      display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
-    }
-    .session-row label { font-size: 11px; color: var(--text-muted); min-width: 60px; }
-    .session-row input {
-      flex: 1; padding: 6px 10px; border-radius: 6px;
-      background: var(--bg); border: 1px solid var(--border);
-      color: var(--text); font-family: var(--mono); font-size: 11px;
-    }
-    .scenario-select {
-      width: 100%; padding: 8px 10px; border-radius: 8px;
-      background: var(--bg); border: 1px solid var(--border);
-      color: var(--text); font-size: 13px; margin-bottom: 10px;
-    }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .btn {
-      flex: 1; padding: 8px 12px; border-radius: 8px; border: none;
-      font-family: var(--font); font-size: 12px; font-weight: 600;
-      cursor: pointer; transition: all 0.2s; min-width: 80px;
-    }
-    .btn-primary { background: var(--accent); color: white; }
-    .btn-primary:hover { background: #5254d8; transform: translateY(-1px); }
-    .btn-ghost { background: var(--bg); border: 1px solid var(--border); color: var(--text-dim); }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
-    .btn-danger { background: transparent; border: 1px solid #3a1010; color: var(--danger); }
-    .btn-danger:hover { background: #1a0808; }
+.wave{margin-top:38px;border-top:1px solid var(--ink);border-bottom:1px solid var(--line);padding:14px 0 10px}
+.wave-bars{display:flex;align-items:center;gap:2px;height:52px;overflow:hidden}
+.wave-bars i{flex:1 1 0;background:var(--ink);opacity:.82;border-radius:1px;min-width:2px;transform-origin:center}
+.wave-bars i.hot{background:var(--signal);opacity:1}
+body.streaming .wave-bars i{animation:wavepulse 1.15s ease-in-out infinite alternate}
+@keyframes wavepulse{from{transform:scaleY(.72)}to{transform:scaleY(1.12)}}
+.wave-cap{display:flex;justify-content:space-between;gap:14px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-top:8px}
+.wave-cap .hot{color:var(--signal-ink)}
 
-    /* ── Transcript area ── */
-    .transcript-area {
-      padding: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    textarea {
-      width: 100%; padding: 10px 12px; border-radius: 8px;
-      background: var(--bg); border: 1px solid var(--border);
-      color: var(--text); font-family: var(--mono); font-size: 12px;
-      resize: vertical; min-height: 80px;
-      transition: border-color 0.2s;
-    }
-    textarea:focus { outline: none; border-color: var(--accent); }
+.proof{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--ink)}
+.proof .cell{padding:20px 22px 22px 0}
+.proof .cell + .cell{border-left:1px solid var(--line);padding-left:22px}
+.proof .num{font-family:var(--mono);font-size:clamp(24px,3vw,34px);font-weight:600;letter-spacing:-.02em;line-height:1}
+.proof .num small{font-size:.52em;color:var(--ink-3);font-weight:500}
+.proof .num.stack{font-size:clamp(15px,2.3vw,25px);padding-top:6px;letter-spacing:-.03em}
+.proof .lab{margin-top:8px;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);line-height:1.6}
+.proof .lab .fine{color:var(--ink-3);text-transform:none;letter-spacing:.02em}
 
-    /* ── Timeline ── */
-    .timeline { padding: 12px; overflow-y: auto; max-height: 300px; }
-    .timeline-event {
-      display: flex; align-items: flex-start; gap: 10px;
-      padding: 8px 10px; border-radius: 8px;
-      margin-bottom: 6px; cursor: default;
-      transition: background 0.2s;
-      animation: fadeIn 0.3s ease;
-    }
-    .timeline-event:hover { background: var(--bg-hover); }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    .event-icon {
-      width: 24px; height: 24px; border-radius: 6px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 12px; flex-shrink: 0; margin-top: 1px;
-    }
-    .event-chunk { background: rgba(99,102,241,0.15); color: var(--accent); }
-    .event-retrieve { background: rgba(6,182,212,0.15); color: var(--accent-3); }
-    .event-suppress { background: rgba(245,158,11,0.15); color: var(--warn); }
-    .event-answer { background: rgba(16,185,129,0.15); color: var(--success); }
-    .event-error { background: rgba(239,68,68,0.15); color: var(--danger); }
-    .event-info { background: rgba(107,114,128,0.15); color: var(--text-muted); }
-    .event-body { flex: 1; min-width: 0; }
-    .event-type { font-size: 11px; font-weight: 600; color: var(--text-dim); }
-    .event-detail { font-size: 11px; color: var(--text-muted); margin-top: 2px; word-break: break-word; }
-    .event-time { font-family: var(--mono); font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+/* ---------- sections ---------- */
+section{padding:56px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:12px}
+.sec-head .idx{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--signal-ink)}
+.sec-head h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.02em;margin:0;font-weight:700}
+.sec-head h2 .serif-i{color:var(--signal)}
+.sec-head .note{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-3);text-align:right;letter-spacing:.04em;line-height:1.7}
+.sec-lede{max-width:72ch;color:var(--ink-2);margin:16px 0 0;font-size:15.5px}
+.sec-lede .mono{font-size:13px;color:var(--ink)}
 
-    /* ── Main content ── */
-    .answer-panel {
-      flex: 1; overflow-y: auto;
-      padding: 20px 24px;
-    }
-    .answer-empty {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 100%; color: var(--text-muted); gap: 12px;
-    }
-    .answer-empty .big-icon { font-size: 48px; opacity: 0.3; }
-    .answer-empty p { font-size: 13px; }
-    .answer-card {
-      background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 20px; margin-bottom: 16px;
-      animation: fadeIn 0.4s ease;
-    }
-    .answer-card-header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 14px;
-    }
-    .version-badge {
-      display: flex; align-items: center; gap: 6px;
-      font-size: 11px; color: var(--accent); font-weight: 600;
-      background: rgba(99,102,241,0.1); padding: 3px 10px;
-      border-radius: 12px; border: 1px solid rgba(99,102,241,0.2);
-    }
-    .answer-text {
-      font-size: 14px; line-height: 1.7; color: var(--text);
-      white-space: pre-wrap; word-break: break-word;
-    }
-    .claim-block {
-      background: var(--bg); border-left: 3px solid var(--accent);
-      border-radius: 0 6px 6px 0; padding: 10px 14px; margin-bottom: 10px;
-    }
-    .claim-text { font-size: 13px; line-height: 1.6; color: var(--text); }
-    .claim-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .citation-tag {
-      font-family: var(--mono); font-size: 10px;
-      background: rgba(99,102,241,0.1); color: var(--accent);
-      padding: 2px 8px; border-radius: 10px;
-      border: 1px solid rgba(99,102,241,0.2);
-    }
-    .uncertain-tag {
-      font-size: 10px; font-weight: 600;
-      background: rgba(245,158,11,0.1); color: var(--warn);
-      padding: 2px 8px; border-radius: 10px;
-      border: 1px solid rgba(245,158,11,0.2);
-    }
-    .uncertainty-block {
-      background: rgba(245,158,11,0.05); border: 1px solid rgba(245,158,11,0.2);
-      border-radius: 8px; padding: 10px 14px; margin-top: 10px;
-      font-size: 12px; color: var(--warn);
-    }
+/* ---------- bench ---------- */
+.bench{display:grid;grid-template-columns:348px minmax(0,1fr);margin-top:26px;border:1px solid var(--ink);background:var(--card)}
+.console{border-right:1px solid var(--line);padding:22px 22px 24px;display:flex;flex-direction:column;gap:18px;background:var(--paper);min-width:0}
+.field label,.field .lab{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-2);margin-bottom:8px}
+.field .lab .hint,.field label .hint{color:var(--ink-3);text-transform:none;letter-spacing:.02em}
+textarea,input[type="text"]{
+  width:100%;background:var(--card);border:1px solid var(--line-2);border-radius:3px;
+  padding:11px 12px;font-family:var(--sans);font-size:15px;line-height:1.5;color:var(--ink);resize:vertical;
+}
+textarea:focus,input[type="text"]:focus{border-color:var(--signal);outline:2px solid rgba(217,72,28,.25);outline-offset:0}
+.samples{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.samples button{
+  display:flex;gap:10px;align-items:baseline;text-align:left;background:none;border:0;
+  border-bottom:1px solid var(--line);padding:10px 2px;font-size:13.5px;color:var(--ink-2);line-height:1.45;
+}
+.samples button:hover{color:var(--ink)}
+.samples button .s-idx{font-family:var(--mono);font-size:10px;color:var(--signal-ink);letter-spacing:.1em;flex:none}
+.samples button .s-tag{margin-left:auto;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);flex:none;padding-left:8px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{
+  border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+  font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+  padding:11px 18px;border-radius:3px;font-weight:600;transition:background .15s,color .15s;
+}
+.btn:hover:not(:disabled){background:var(--signal);border-color:var(--signal)}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover:not(:disabled){background:var(--ink);color:var(--paper)}
+.btn.violet{border-color:var(--violet);background:var(--violet);color:#fff}
+.btn.violet:hover:not(:disabled){background:#5838AC;border-color:#5838AC}
+.btn.small{padding:8px 12px;font-size:11px}
+select{
+  font-family:var(--mono);font-size:12px;padding:10px 8px;border:1px solid var(--line-2);
+  background:var(--card);color:var(--ink);border-radius:3px;
+}
+.pace-lab{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.echo{display:none;flex-wrap:wrap;gap:6px}
+.echo.show{display:flex}
+.echo .chunk{
+  font-family:var(--mono);font-size:11px;line-height:1.5;border:1px solid var(--line-2);
+  padding:4px 8px;border-radius:20px;color:var(--ink-3);background:var(--card);max-width:100%;overflow-wrap:anywhere;
+}
+.echo .chunk.sent{border-color:var(--ink);color:var(--ink)}
+.echo .chunk.sent::before{content:"✓ ";color:var(--teal);font-weight:600}
+.echo .chunk.next{border-color:var(--signal);color:var(--signal-ink);border-style:dashed}
+.console .rule{height:1px;background:var(--line)}
+.late-note{font-size:12.5px;color:var(--ink-3);margin:8px 0 0;line-height:1.55}
+.late-note b{color:var(--violet);font-weight:600}
 
-    /* ── Diff view ── */
-    .diff-section { margin-top: 16px; }
-    .diff-section h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 10px; }
-    .diff-op {
-      border-radius: 6px; padding: 8px 12px; margin-bottom: 6px;
-      font-size: 12px; line-height: 1.5;
-    }
-    .diff-retain { background: rgba(107,114,128,0.1); border-left: 3px solid var(--text-muted); }
-    .diff-add { background: rgba(16,185,129,0.1); border-left: 3px solid var(--success); }
-    .diff-update { background: rgba(6,182,212,0.1); border-left: 3px solid var(--accent-3); }
-    .diff-op-label { font-size: 10px; font-weight: 700; letter-spacing: 0.05em; margin-bottom: 4px; }
+.stage-col{display:flex;flex-direction:column;min-width:0}
+.stage-bar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px 20px;border-bottom:1px solid var(--line);
+  font-family:var(--mono);font-size:11px;letter-spacing:.05em;
+}
+.chip{
+  display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-2);border-radius:20px;
+  padding:4px 11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:10.5px;color:var(--ink-2);
+  background:var(--card);white-space:nowrap;
+}
+.chip .cdot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.chip.wait{border-color:var(--amber);color:#7A5203}.chip.wait .cdot{background:var(--amber)}
+.chip.retrieve{border-color:var(--teal);color:#0A5C5B}.chip.retrieve .cdot{background:var(--teal)}
+.chip.no{border-color:var(--ink);color:var(--ink)}.chip.no .cdot{background:var(--ink)}
+.chip.prov{border-color:var(--signal);color:var(--signal-ink);border-style:dashed;display:none}
+.chip.prov.show{display:inline-flex}
+.chip.ver{display:none}
+.chip.ver.show{display:inline-flex}
+.stage-bar .reason{color:var(--ink-3);min-width:0}
+.stage-bar .spacer{flex:1}
 
-    /* ── Sub-queries panel ── */
-    .sub-queries { padding: 12px; }
-    .sub-query-card {
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
-      transition: border-color 0.2s;
-    }
-    .sub-query-card.running { border-color: var(--accent-3); }
-    .sub-query-card.done { border-color: var(--success); }
-    .sub-query-id { font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
-    .sub-query-text { font-size: 12px; color: var(--text); margin-top: 4px; }
-    .sub-query-hits { font-size: 11px; color: var(--accent-3); margin-top: 4px; }
-    .spinner {
-      display: inline-block; width: 12px; height: 12px;
-      border: 2px solid rgba(99,102,241,0.3);
-      border-top-color: var(--accent);
-      border-radius: 50%; animation: spin 0.7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
+.stage{
+  position:relative;display:grid;grid-template-columns:minmax(240px,42%) minmax(0,58%);
+  min-height:430px;overflow:hidden;
+  background:
+    linear-gradient(rgba(26,23,18,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(26,23,18,.045) 1px,transparent 1px),
+    var(--card);
+  background-size:28px 28px,28px 28px,auto;
+}
+#beamSvg{position:absolute;inset:0;pointer-events:none;z-index:1}
+.diagram-zone{position:relative;min-height:430px}
+.cards{display:flex;flex-direction:column;gap:14px;padding:26px 24px 26px 6px;position:relative;z-index:2;min-width:0}
+.doc{
+  background:var(--card);border:1px solid var(--line-2);border-left:3px solid var(--ink-3);
+  padding:14px 16px 13px;box-shadow:0 1px 0 rgba(26,23,18,.05),0 10px 24px -18px rgba(26,23,18,.35);
+  transition:border-color .3s,background .3s;min-width:0;
+}
+.doc:nth-child(even){margin-left:18px}
+.doc .d-top{display:flex;align-items:baseline;gap:10px;font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;flex-wrap:wrap}
+.doc .d-id{font-weight:600}
+.doc .d-status{color:var(--ink-3);margin-left:auto;text-align:right;letter-spacing:.06em}
+.doc .d-query{font-size:15.5px;font-weight:600;letter-spacing:-.01em;margin-top:6px;line-height:1.4;overflow-wrap:anywhere}
+.doc .d-claims{margin-top:9px;display:flex;flex-direction:column;gap:9px}
+.doc .claim{font-size:14px;color:var(--ink-2);line-height:1.55;border-top:1px dotted var(--line);padding-top:8px}
+.doc .claim:first-child{border-top:0;padding-top:0}
+.doc .claim .c-text{color:var(--ink)}
+.cites{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.cite{
+  font-family:var(--mono);font-size:10px;letter-spacing:.03em;border:1px solid var(--line-2);
+  border-radius:2px;padding:2px 7px;color:var(--ink-2);background:var(--paper);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+}
+.cite b{font-weight:600}
+.cite .sup{color:var(--teal);font-weight:600}
+.tag-unc{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:#7A5203;border:1px solid var(--amber);border-radius:2px;padding:1px 6px;margin-left:7px;vertical-align:1px;white-space:nowrap}
+.doc.idle{border-left-color:var(--line-2);box-shadow:none;background:rgba(255,253,248,.72)}
+.doc.idle .d-query{color:var(--ink-3);font-weight:500}
+.doc .ghost-lines{margin-top:11px;display:flex;flex-direction:column;gap:7px}
+.doc .ghost-lines i{display:block;height:5px;background:var(--paper-2);border-radius:2px}
+.doc.patched{border-color:var(--violet);border-left-color:var(--violet);background:#F6F2FD}
+.doc .patched-tag{display:none;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--violet);padding:2px 7px;border-radius:2px}
+.doc.patched .patched-tag{display:inline-block}
+.pulse{
+  position:absolute;width:8px;height:8px;border-radius:50%;background:var(--signal);
+  box-shadow:0 0 0 4px rgba(217,72,28,.18),0 0 14px rgba(217,72,28,.55);
+  pointer-events:none;z-index:3;left:0;top:0;
+}
+.pulse.violet{background:var(--violet);box-shadow:0 0 0 4px rgba(109,74,200,.18),0 0 14px rgba(109,74,200,.55)}
 
-    /* ── Metrics ── */
-    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
-    .metric-card {
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 12px;
-    }
-    .metric-value { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--accent); }
-    .metric-label { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+.answer{border-top:1px solid var(--ink);padding:20px 24px 22px;background:var(--paper)}
+.answer .a-head{display:flex;align-items:baseline;gap:12px;font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-2);flex-wrap:wrap}
+.answer .a-head .a-ver{color:var(--signal-ink);font-weight:600}
+.answer .a-body{margin-top:10px;font-size:16.5px;line-height:1.65;max-width:78ch;overflow-wrap:anywhere;white-space:pre-wrap}
+.answer .a-body.empty{color:var(--ink-3);font-size:15px}
+.answer .a-unc{margin-top:10px;font-size:13.5px;color:#7A5203;display:none}
+.answer .a-unc.show{display:block}
+.answer .a-unc::before{content:"uncertainty — ";font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+.diff{display:none;border-top:1px solid var(--violet);background:#F6F2FD;padding:18px 24px 20px}
+.diff.show{display:block}
+.diff .d-head{font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--violet);font-weight:600}
+.diff .d-sum{margin-top:6px;font-size:14px;color:var(--ink-2)}
+.diff .op{margin-top:12px;border-top:1px dotted #C9BCE8;padding-top:10px;font-size:14.5px;line-height:1.6;overflow-wrap:anywhere}
+.diff .op .op-kind{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--violet);margin-right:9px}
+.diff .op s{color:var(--ink-3);text-decoration-color:var(--signal);text-decoration-thickness:1.5px}
+.diff .op .after{color:var(--ink);font-weight:550}
 
-    /* ── Controller pill ── */
-    .ctrl-pill {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 10px; border-radius: 12px;
-      font-size: 11px; font-weight: 600;
-    }
-    .ctrl-RETRIEVE { background: rgba(6,182,212,0.15); color: var(--accent-3); }
-    .ctrl-WAIT { background: rgba(107,114,128,0.15); color: var(--text-muted); }
-    .ctrl-NO_RETRIEVAL { background: rgba(245,158,11,0.15); color: var(--warn); }
+/* ---------- telemetry ---------- */
+.log{margin-top:22px;border-top:1px solid var(--ink);max-height:340px;overflow:auto}
+.log table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+.log td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.log td.t{color:var(--ink-3);white-space:nowrap;width:104px;text-align:right;padding-right:18px}
+.log td.tag{width:172px;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:10.5px;padding-top:9px}
+.log td.msg{color:var(--ink-2);overflow-wrap:anywhere}
+.log tr.hot td.tag{color:var(--signal-ink)}
+.log tr.good td.tag{color:#0A5C5B}
+.log tr.violet td.tag{color:var(--violet)}
+.log .log-empty{padding:22px 2px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
 
-    /* ── Scrollbar ── */
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
-    ::-webkit-scrollbar-thumb:hover { background: #2a2a4a; }
+/* ---------- replay + metrics ---------- */
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;margin-top:26px}
+.panel h3{font-size:19px;letter-spacing:-.015em;margin:0 0 6px}
+.panel .p-note{font-size:14px;color:var(--ink-2);margin:0 0 16px;max-width:52ch}
+.scenarios{display:flex;flex-direction:column;border-top:1px solid var(--ink)}
+.scenarios button{
+  display:flex;align-items:baseline;gap:12px;text-align:left;background:none;border:0;
+  border-bottom:1px solid var(--line);padding:14px 2px;color:var(--ink);width:100%;
+}
+.scenarios button:hover:not(:disabled) .sc-name{color:var(--signal-ink)}
+.scenarios button>span:nth-child(2){min-width:0}
+.samples button>span:nth-child(2){min-width:0}
+.scenarios .sc-idx{font-family:var(--mono);font-size:10.5px;color:var(--signal-ink);letter-spacing:.1em;flex:none}
+.scenarios .sc-name{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.scenarios .sc-desc{display:block;font-size:13px;color:var(--ink-3);font-weight:400;margin-top:2px;line-height:1.5}
+.scenarios .sc-run{margin-left:auto;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);flex:none}
+.panel .status-line{font-family:var(--mono);font-size:12px;color:var(--ink-2);margin-top:14px;min-height:1.5em;line-height:1.6;overflow-wrap:anywhere}
+.panel .status-line.err{color:var(--signal-ink)}
+table.metrics{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px;border-top:1px solid var(--ink)}
+table.metrics td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+table.metrics td.k{color:var(--ink-2);letter-spacing:.04em}
+table.metrics td.v{text-align:right;font-weight:600;font-size:14px;white-space:nowrap;padding-left:16px}
+table.metrics td.v small{color:var(--ink-3);font-weight:400;font-size:11px}
+.metrics-empty{font-family:var(--mono);font-size:12px;color:var(--ink-3);padding:0 0 12px;display:none;line-height:1.7}
+.metrics-empty.show{display:block}
 
-    /* ── Responsive ── */
-    @media (max-width: 1200px) {
-      .app { grid-template-columns: 280px 1fr 280px; }
-    }
-    @media (max-width: 900px) {
-      .app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
-      .sidebar, .sidebar-right { max-height: 40vh; }
-    }
-  </style>
+/* ---------- how it works ---------- */
+.steps{margin-top:8px}
+.step{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1.15fr);gap:28px;padding:26px 0;border-bottom:1px solid var(--line);align-items:start}
+.step .n{font-family:var(--mono);font-size:13px;color:var(--signal-ink);letter-spacing:.1em;padding-top:4px}
+.step .n b{display:block;font-family:var(--serif);font-style:italic;font-weight:500;font-size:44px;color:var(--ink);letter-spacing:0;line-height:1;margin-bottom:6px}
+.step h3{margin:0;font-size:20px;letter-spacing:-.015em}
+.step .s-tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);margin-top:6px;line-height:1.7}
+.step p{margin:2px 0 0;color:var(--ink-2);font-size:15px;max-width:58ch}
+.step p b{color:var(--ink);font-weight:600}
+.step p .mono{font-size:13px;color:var(--ink)}
+
+/* ---------- footer ---------- */
+footer{margin-top:72px;border-top:1px solid var(--ink);padding:28px 0 44px}
+.foot{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.foot .f-word{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.foot .f-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);line-height:2;letter-spacing:.03em}
+.foot .f-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+@media (max-width:1020px){
+  nav.anchors{display:none}
+  .bench{grid-template-columns:300px minmax(0,1fr)}
+}
+@media (max-width:900px){
+  .wrap{padding:0 18px}.top-in{padding:0 18px}
+  .hero{padding-top:42px}
+  .proof{grid-template-columns:1fr 1fr}
+  .proof .cell{padding:16px 16px 16px 0}
+  .proof .cell:nth-child(3){border-left:0;padding-left:0}
+  .proof .cell:nth-child(n+3){border-top:1px solid var(--line)}
+  .bench{grid-template-columns:minmax(0,1fr)}
+  .console{border-right:0;border-bottom:1px solid var(--line)}
+  .stage{grid-template-columns:minmax(0,1fr);min-height:0}
+  .diagram-zone{min-height:236px}
+  .cards{padding:6px 18px 22px}
+  .doc:nth-child(even){margin-left:0}
+  .duo{grid-template-columns:minmax(0,1fr);gap:36px}
+  .step{grid-template-columns:64px minmax(0,1fr);gap:18px}
+  .step p{grid-column:2}
+  .step .n b{font-size:34px}
+  .sec-head .note{display:none}
+  .wave-cap span:last-child{display:none}
+}
+@media (max-width:640px){
+  .readouts .ro.corpus,.readouts .ro.ver,.readouts .ro.mode{display:none}
+  .wordmark span{display:none}
+  .readouts{gap:12px}
+  .log td.tag{width:108px;white-space:normal}
+  .log td.t{width:72px;padding-right:10px}
+  .answer,.diff{padding-left:18px;padding-right:18px}
+  .stage-bar{padding:12px 16px}
+  .wave-cap .hot{display:none}
+}
+
+/* ---------- polish: depth, motion, micro-interactions ---------- */
+body::after{content:"";position:fixed;inset:0;z-index:80;pointer-events:none;opacity:.5;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.09 0 0 0 0 0.07 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
+.hero{position:relative}
+.hero::before{content:"";position:absolute;inset:18px -34px auto auto;width:min(430px,60vw);height:300px;pointer-events:none;
+  background:conic-gradient(from 210deg at 18% 50%,transparent 0 38%,rgba(217,72,28,.10) 42%,rgba(217,147,13,.12) 50%,rgba(14,124,123,.11) 58%,rgba(109,74,200,.10) 66%,transparent 72%);
+  filter:blur(2px);mask-image:linear-gradient(90deg,transparent,#000 30%,#000 82%,transparent);}
+.hero h1,.hero .sub,.hero .author,.hero .kicker{position:relative;z-index:1}
+.ticker{margin-top:26px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;position:relative;
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.ticker-track{display:flex;gap:0;width:max-content;animation:tick 34s linear infinite}
+.ticker:hover .ticker-track{animation-play-state:paused}
+.ticker span{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);padding:9px 0;white-space:nowrap}
+.ticker b{color:var(--signal-ink);font-weight:600}
+.ticker i{font-style:normal;color:var(--line-2);padding:0 16px}
+@keyframes tick{to{transform:translateX(-50%)}}
+.proof .cell{transition:background .25s}
+.proof .cell:hover{background:rgba(255,253,248,.75)}
+.arch{margin-top:34px;border:1px solid var(--ink);background:var(--card);box-shadow:0 18px 38px -30px rgba(26,23,18,.45)}
+.arch-head{display:flex;justify-content:space-between;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line);
+  font-family:var(--mono);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-3)}
+.arch-head b{color:var(--ink);font-weight:600}
+.arch-flow{display:grid;grid-template-columns:1fr 34px 1fr 34px 1.25fr 34px 1fr;align-items:stretch}
+.arch-node{padding:18px 18px 16px;position:relative;min-width:0}
+.arch-node .a-idx{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--signal-ink)}
+.arch-node h3{margin:7px 0 5px;font-size:16.5px;letter-spacing:-.015em;line-height:1.25}
+.arch-node p{margin:0;font-size:12.5px;line-height:1.55;color:var(--ink-2)}
+.arch-node .a-io{margin-top:11px;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);line-height:1.8}
+.arch-arrow{display:flex;align-items:center;justify-content:center;color:var(--ink-3);font-family:var(--mono);position:relative}
+.arch-arrow::before{content:"";position:absolute;left:2px;right:2px;top:50%;height:1px;background:var(--line-2)}
+.arch-arrow span{background:var(--card);padding:0 3px;position:relative;color:var(--signal-ink)}
+.arch-node::after{content:"";position:absolute;left:18px;right:18px;bottom:0;height:3px;background:var(--nodec,var(--signal));opacity:.85}
+.heat-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--line);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);background:var(--paper)}
+.heat-scale{display:inline-block;width:132px;height:7px;border:1px solid var(--line-2);
+  background:linear-gradient(90deg,#B03A6B,#D9481C,#D9930D,#0E7C7B)}
+.heat-legend .sw{display:inline-flex;align-items:center;gap:6px}
+.heat-legend .sw i{width:16px;height:2px;display:inline-block}
+.doc{transition:border-color .3s,background .3s,transform .25s,box-shadow .25s}
+.doc:hover{transform:translateY(-2px);box-shadow:0 2px 0 rgba(26,23,18,.05),0 18px 30px -20px rgba(26,23,18,.45)}
+.doc.patched{animation:patchGlow 1.6s ease-out 2}
+@keyframes patchGlow{0%{box-shadow:0 0 0 0 rgba(109,74,200,.35)}100%{box-shadow:0 0 0 14px rgba(109,74,200,0)}}
+.samples button{transition:padding-left .2s,color .2s,background .2s}
+.samples button:hover{padding-left:8px;background:rgba(255,253,248,.8)}
+.samples button.active{color:var(--ink);background:var(--card);box-shadow:inset 3px 0 0 var(--signal);padding-left:10px}
+.btn{transition:background .15s,color .15s,transform .18s,box-shadow .18s;will-change:transform}
+.btn:hover:not(:disabled){box-shadow:0 10px 20px -14px rgba(217,72,28,.8)}
+.scenarios button{transition:padding-left .2s,background .2s}
+.scenarios button:hover:not(:disabled){padding-left:8px;background:rgba(255,253,248,.8)}
+.step{transition:background .25s}
+.step:hover{background:rgba(255,253,248,.65)}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+.beam-trail{stroke-dasharray:1.5 13;animation:dashmove 1.1s linear infinite}
+@keyframes dashmove{to{stroke-dashoffset:-14.5}}
+footer{position:relative}
+footer::before{content:"";position:absolute;top:-1px;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,var(--signal),#D9930D,var(--teal),var(--blue),var(--violet),var(--rose))}
+.foot .f-colophon{margin-top:22px;padding-top:14px;border-top:1px dotted var(--line-2);width:100%;
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3)}
+@media (max-width:900px){
+  .arch-flow{grid-template-columns:1fr}
+  .arch-arrow{height:30px}
+  .arch-arrow::before{left:50%;right:auto;top:2px;bottom:2px;width:1px;height:auto}
+  .arch-arrow span{transform:rotate(90deg)}
+  .heat-legend{padding:10px 16px}
+  .hero::before{inset:8px -18px auto auto}
+}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
 </head>
 <body>
 
-<header>
-  <div class="logo">
-    <div class="logo-icon">⚡</div>
-    <div class="logo-text">
-      <h1>Streaming Live RAG Engine</h1>
-      <p>Samsung PRISM GenAI Hackathon 3.0 · Theme 4</p>
+<header class="top">
+  <div class="top-in">
+    <a class="wordmark" href="#top" aria-label="prism — back to top">
+      <svg class="mark" viewBox="0 0 16 15" aria-hidden="true"><path d="M8 1 L15 14 L1 14 Z" fill="none" stroke="#1A1712" stroke-width="1.4"/><path d="M0 8.5 L5.2 8.5" stroke="#D9481C" stroke-width="1.6"/><path d="M10.8 8.5 L16 6.4" stroke="#0E7C7B" stroke-width="1.2"/><path d="M10.8 9.6 L16 10.6" stroke="#6D4AC8" stroke-width="1.2"/></svg>
+      <b>prism</b><span>streaming retrieval</span>
+    </a>
+    <nav class="anchors" aria-label="Sections">
+      <a href="#bench">Bench</a><a href="#telemetry">Telemetry</a><a href="#replay">Replay</a><a href="#how">How it works</a>
+    </nav>
+    <div class="readouts" aria-label="Backend status">
+      <span class="ro"><span class="dot" id="statusDot" aria-hidden="true"></span><span id="statusText">connecting…</span></span>
+      <span class="ro mode"><span class="k">mode</span><span id="modeReadout">—</span></span>
+      <span class="ro corpus"><span class="k">corpus</span><span id="corpusReadout">—</span></span>
+      <span class="ro ver"><span class="k">ver</span><span id="versionReadout">—</span></span>
     </div>
-  </div>
-  <div class="spacer"></div>
-  <div class="status-pill" id="ws-status-pill">
-    <div class="status-dot" id="ws-dot"></div>
-    <span id="ws-status-text">Disconnected</span>
   </div>
 </header>
 
-<div class="app">
-  <!-- ── Left Sidebar: Controls + Timeline ── -->
-  <div class="sidebar" id="left-sidebar">
-    <div class="section-header">
-      Controls
-      <span class="badge" id="session-badge">No session</span>
-    </div>
-    <div class="input-area">
-      <div class="session-row">
-        <label>Session</label>
-        <input type="text" id="session-id-input" placeholder="auto-generated" readonly>
-      </div>
-      <select class="scenario-select" id="scenario-select">
-        <option value="">-- Select scenario --</option>
-      </select>
-      <div class="btn-row">
-        <button class="btn btn-primary" id="btn-replay" onclick="startReplay()">▶ Replay</button>
-        <button class="btn btn-ghost" id="btn-connect" onclick="connectWS()">WS Connect</button>
-        <button class="btn btn-danger" onclick="resetSession()">Reset</button>
-      </div>
-    </div>
-
-    <div class="transcript-area">
-      <div class="section-header" style="border:none;padding:0 0 8px 0;">Live Transcript</div>
-      <textarea id="transcript-input" placeholder="Type or paste utterance chunks here..." rows="4"></textarea>
-      <div class="btn-row" style="margin-top:8px;">
-        <button class="btn btn-ghost" onclick="sendChunk(false)" style="flex:2">Send Chunk</button>
-        <button class="btn btn-primary" onclick="sendChunk(true)" style="flex:2">Send Final</button>
-      </div>
-    </div>
-
-    <div class="section-header">
-      Pipeline Timeline
-      <span class="badge" id="timeline-count">0 events</span>
-    </div>
-    <div class="timeline" id="timeline"></div>
-  </div>
-
-  <!-- ── Main Panel: Answer ── -->
-  <div class="main-panel">
-    <div class="section-header" style="background: var(--bg-card); border-bottom: 1px solid var(--border);">
-      Answer — Versioned & Cited
-      <div style="display:flex;gap:8px;align-items:center;">
-        <span id="answer-version-badge" class="version-badge" style="display:none;">v1</span>
-        <span id="answer-loading" style="display:none;"><div class="spinner"></div></span>
-      </div>
-    </div>
-
-    <div class="answer-panel" id="answer-panel">
-      <div class="answer-empty" id="answer-empty">
-        <div class="big-icon">🎙️</div>
-        <p>Select a scenario and click <strong>Replay</strong>, or connect via WebSocket and send transcript chunks.</p>
-        <p style="font-size:12px;color:var(--text-muted)">The answer will appear here with citations and confidence scores.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── Right Sidebar: Sub-queries + Metrics ── -->
-  <div class="sidebar-right" id="right-sidebar">
-    <div class="section-header">
-      Sub-queries
-      <span class="badge" id="sq-count">0</span>
-    </div>
-    <div class="sub-queries" id="sub-queries-panel"></div>
-
-    <div class="section-header">
-      System Metrics
-    </div>
-    <div class="metrics-grid" id="metrics-grid">
-      <div class="metric-card"><div class="metric-value" id="m-turns">0</div><div class="metric-label">Total Turns</div></div>
-      <div class="metric-card"><div class="metric-value" id="m-retrievals">0</div><div class="metric-label">Retrievals</div></div>
-      <div class="metric-card"><div class="metric-value" id="m-suppressed">0</div><div class="metric-label">Suppressed</div></div>
-      <div class="metric-card"><div class="metric-value" id="m-ttft">—</div><div class="metric-label">Avg TTFT (ms)</div></div>
-      <div class="metric-card"><div class="metric-value" id="m-e2e">—</div><div class="metric-label">Avg E2E (ms)</div></div>
-      <div class="metric-card"><div class="metric-value" id="m-cache">—</div><div class="metric-label">Cache Hit Rate</div></div>
-    </div>
-
-    <div class="section-header">Citations Pool</div>
-    <div id="citations-panel" style="padding:12px;"></div>
-  </div>
+<div class="banner" id="offlineBanner" role="alert">
+  <div class="wrap"><b>Backend offline</b><span id="offlineText">The bench needs the prism server. Start it, then this page reconnects on its own.</span></div>
 </div>
 
-<script>
-// ── State ──────────────────────────────────────────────────────────────────
-let ws = null;
-let sessionId = null;
-let eventCount = 0;
-let subQueries = {};
-let currentVersion = 0;
-let apiBase = window.location.origin;
+<main id="top">
+<div class="wrap">
 
-// ── Init ─────────────────────────────────────────────────────────────────
-window.onload = async () => {
-  sessionId = crypto.randomUUID();
-  document.getElementById('session-id-input').value = sessionId;
-  document.getElementById('session-badge').textContent = sessionId.slice(0, 8) + '...';
-  await loadScenarios();
-  await refreshMetrics();
-  setInterval(refreshMetrics, 5000);
+  <div class="hero">
+    <p class="kicker">Streaming live RAG · bench instrument 04</p>
+    <h1>It starts retrieving <span class="serif-i">before</span> you finish speaking.</h1>
+    <p class="sub">prism listens to a question as it arrives, chunk by chunk. A controller decides
+      <b>mid-utterance</b> whether retrieval is worth starting, the question splits into sub-queries,
+      and every claim in the answer carries a citation that a verifier has checked against the source text.
+      Add a detail late, and only the affected claims are re-retrieved and patched — <b>v1 becomes v2</b>, with the diff on show.</p>
+    <p class="author"><b>Priyanshu Goyal</b> · Samsung PRISM 3.0 · Theme 4</p>
+
+
+    <div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack">
+      <span><b>controller</b> WAIT → RETRIEVE mid-utterance</span><i>◆</i>
+      <span><b>decomposer</b> one question · several beams</span><i>◆</i>
+      <span><b>retrieval</b> BM25 + BGE/FAISS · RRF fusion</span><i>◆</i>
+      <span><b>verifier</b> every claim checked against its citation</span><i>◆</i>
+      <span><b>late detail</b> v1 → v2 patch · diff on show</span><i>◆</i>
+      <span><b>latency</b> ~160 ms · offline replay · n=3 · rules-only</span><i>◆</i>
+    </div></div>
+    <div class="wave" aria-hidden="true">
+      <div class="wave-bars" id="waveBars"></div>
+      <div class="wave-cap"><span>transcript stream · chunked input</span><span class="hot">retrieval fires here — before the final chunk</span><span>utterance end</span></div>
+    </div>
+
+    <div class="proof" aria-label="Measured results">
+      <div class="cell"><div class="num">~<span data-count="160">160</span><small> ms</small></div><div class="lab">End-to-end latency<br><span class="fine">offline replay · n=3 · rules-only mode</span></div></div>
+      <div class="cell"><div class="num"><span data-count="46">46</span></div><div class="lab">Tests passing<br><span class="fine">controller · fusion · verifier · session</span></div></div>
+      <div class="cell"><div class="num stack">BM25+BGE+FAISS</div><div class="lab">Hybrid retrieval<br><span class="fine">lexical + dense, fused with RRF</span></div></div>
+      <div class="cell"><div class="num"><span data-count="0">0</span></div><div class="lab">Hallucinated citations<br><span class="fine">verifier-enforced, claim by claim</span></div></div>
+    </div>
+  </div>
+
+
+    <div class="arch" aria-label="Architecture at a glance">
+      <div class="arch-head"><span><b>Architecture</b> · one pass, no stage waits</span><span>chunk → cited answer</span></div>
+      <div class="arch-flow">
+        <div class="arch-node" style="--nodec:#D9481C"><span class="a-idx">STAGE 01</span><h3>Controller</h3>
+          <p>Scores each chunk for intent stability and fires retrieval before the sentence ends — or suppresses it for repeats.</p>
+          <div class="a-io">in · transcript chunks<br>out · WAIT / RETRIEVE / NO_RETRIEVAL</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#D9930D"><span class="a-idx">STAGE 02</span><h3>Decomposer</h3>
+          <p>Splits a compound question into independent sub-queries — one beam in, a spectrum out.</p>
+          <div class="a-io">in · stable intent<br>out · 1..N sub-queries</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#0E7C7B"><span class="a-idx">STAGE 03</span><h3>Hybrid retrieval</h3>
+          <p>BM25 for exact terms, BGE embeddings in FAISS for meaning, merged by reciprocal rank fusion.</p>
+          <div class="a-io">in · sub-queries<br>out · ranked evidence chunks</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#6D4AC8"><span class="a-idx">STAGE 04</span><h3>Citation verifier</h3>
+          <p>Checks every claim against its cited chunk; unsupported claims are dropped or flagged, never dressed up.</p>
+          <div class="a-io">in · claims + citations<br>out · verified answer v1 → v2</div></div>
+      </div>
+    </div>
+
+  <section id="bench" aria-labelledby="benchH">
+    <div class="sec-head">
+      <span class="idx">01</span><h2 id="benchH">The <span class="serif-i">bench</span></h2>
+      <span class="note">live over websocket · /ws/stream<br>one beam per sub-query</span>
+    </div>
+    <p class="sec-lede">Type a question and stream it. It is sent in word-group chunks, the way speech arrives.
+      Watch the controller chip: <span class="mono">WAIT</span> while intent is incomplete,
+      <span class="mono">RETRIEVE</span> the moment a stable intent forms,
+      <span class="mono">NO_RETRIEVAL</span> when a repeat needs no new evidence.
+      Each sub-query leaves the prism as its own beam and lands on the document card it produced.</p>
+
+    <div class="bench">
+      <div class="console">
+        <div class="field">
+          <label for="question">Question <span class="hint">— streamed in 3–5 chunks</span></label>
+          <textarea id="question" rows="4">I need to plan a customer workshop in Pune for 30 people, and I need the cancellation policy and the catering options.</textarea>
+        </div>
+
+        <div class="field">
+          <span class="lab" id="samplesLab">Sample inputs</span>
+          <div class="samples" role="group" aria-labelledby="samplesLab">
+            <button type="button" data-sample="pune"><span class="s-idx">S·1</span><span>Workshop in Pune — venue, cancellation, catering</span><span class="s-tag">multi-intent</span></button>
+            <button type="button" data-sample="trip"><span class="s-idx">S·2</span><span>Reimbursement policy for a business trip</span><span class="s-tag">single intent</span></button>
+            <button type="button" data-sample="repeat"><span class="s-idx">S·3</span><span>“Repeat your last answer in two bullet points”</span><span class="s-tag">suppression</span></button>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button type="button" class="btn" id="streamBtn">Stream ▸</button>
+          <button type="button" class="btn ghost" id="pauseBtn" disabled>Pause</button>
+          <label class="pace-lab" for="speedSel">pace</label>
+          <select id="speedSel" aria-label="Streaming pace">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+        <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
+
+        <div class="rule" aria-hidden="true"></div>
+
+        <div class="field">
+          <label for="lateInput">Late detail <span class="hint">— arrives after the answer</span></label>
+          <input type="text" id="lateInput" value="Actually, the trip was international and the booking was made after travel.">
+          <p class="late-note">Sent as one final chunk. It re-enters along the <b>dashed violet beam</b>;
+            only the claims it touches are re-retrieved and patched to v2. Pair it with sample S·2.</p>
+        </div>
+        <div class="controls">
+          <button type="button" class="btn violet" id="lateBtn">Send late detail</button>
+        </div>
+      </div>
+
+      <div class="stage-col">
+        <div class="stage-bar">
+          <span class="chip" id="controllerChip" role="status"><span class="cdot" aria-hidden="true"></span><span id="controllerState">controller · idle</span></span>
+          <span class="reason" id="controllerReason">stream a question to wake the controller</span>
+          <span class="spacer"></span>
+          <span class="chip prov" id="provisionalBadge">provisional</span>
+          <span class="chip ver" id="versionBadge">answer v—</span>
+        </div>
+
+
+        <div class="heat-legend" aria-label="Citation support legend">
+          <span>Citation support</span><span>weak</span><span class="heat-scale" aria-hidden="true"></span><span>strong</span>
+          <span class="sw"><i style="background:#D9481C"></i>transcript in</span>
+          <span class="sw"><i style="background:#0E7C7B"></i>sub-query beam</span>
+          <span class="sw"><i style="background:#6D4AC8"></i>late-detail patch</span>
+        </div>
+        <div class="stage" id="stage">
+          <svg id="beamSvg" aria-hidden="true" focusable="false"></svg>
+          <div class="diagram-zone" aria-hidden="true"></div>
+          <div class="cards" id="cards" aria-label="Sub-query evidence cards"></div>
+        </div>
+
+        <div class="answer">
+          <div class="a-head"><span>Answer</span><span class="a-ver" id="answerVer"></span><span id="answerMeta"></span></div>
+          <div class="a-body empty" id="answerBody" aria-live="polite">No answer yet. The first verified answer lands here, with its citations on the cards above.</div>
+          <div class="cites" id="answerCites" style="margin-top:12px"></div>
+          <p class="a-unc" id="answerUnc"></p>
+        </div>
+
+        <div class="diff" id="diffPanel" aria-label="Answer patch diff">
+          <div class="d-head" id="diffHead">Patch</div>
+          <p class="d-sum" id="diffSummary"></p>
+          <div id="diffOps"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="telemetry" aria-labelledby="telH">
+    <div class="sec-head">
+      <span class="idx">02</span><h2 id="telH">Telemetry <span class="serif-i">timeline</span></h2>
+      <span class="note">elapsed ms from stream start<br>every decision, on the record</span>
+    </div>
+    <div class="log" id="logBox" aria-label="Event timeline">
+      <div class="log-empty" id="logEmpty">No events yet — stream a question or run a replay and the timeline fills in.</div>
+      <table aria-hidden="false"><tbody id="logBody"></tbody></table>
+    </div>
+  </section>
+
+  <section id="replay" aria-labelledby="replayH">
+    <div class="sec-head">
+      <span class="idx">03</span><h2 id="replayH">Replay &amp; <span class="serif-i">metrics</span></h2>
+      <span class="note">scripted scenarios via POST /replay<br>counters via GET /metrics</span>
+    </div>
+    <div class="duo">
+      <div class="panel">
+        <h3>Scenario replay</h3>
+        <p class="p-note">Bundled chunk streams, played through the same pipeline at speed.
+          The result renders into the bench above — beams, cards, answer, diff.</p>
+        <div class="scenarios" id="scenarioBtns" role="group" aria-label="Scenarios"></div>
+        <p class="status-line" id="replayStatus" role="status"></p>
+      </div>
+      <div class="panel">
+        <h3>Session metrics</h3>
+        <p class="p-note">Live counters from the server, refreshed after every turn. Nothing here is estimated.</p>
+        <p class="metrics-empty" id="metricsEmpty">No turns yet — run the bench or a replay,<br>then these counters move.</p>
+        <table class="metrics" aria-label="Server metrics"><tbody id="metricsBody"></tbody></table>
+        <div class="controls" style="margin-top:14px">
+          <button type="button" class="btn ghost small" id="metricsRefresh">Refresh metrics</button>
+        </div>
+        <p class="status-line" id="metricsStatus" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="howH">
+    <div class="sec-head">
+      <span class="idx">04</span><h2 id="howH">How it <span class="serif-i">works</span></h2>
+      <span class="note">four stages, one pass<br>no stage waits for the full sentence</span>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="n"><b>1</b>01</div>
+        <div><h3>The controller decides early</h3><p class="s-tag">WAIT · RETRIEVE · NO_RETRIEVAL<br>rules first, model second</p></div>
+        <p>Every incoming chunk is scored for intent stability. An unfinished thought gets
+          <span class="mono">WAIT</span>; a stable intent fires <span class="mono">RETRIEVE</span> before the sentence ends;
+          a repeat or reformat request gets <span class="mono">NO_RETRIEVAL</span> and reuses the evidence already gathered.
+          Debounce and a similarity guard keep near-duplicate chunks from retriggering the pipeline.</p>
+      </div>
+      <div class="step">
+        <div class="n"><b>2</b>02</div>
+        <div><h3>One question, several beams</h3><p class="s-tag">decomposer<br>multi-intent split</p></div>
+        <p>A compound question — venue <i>and</i> cancellation <i>and</i> catering — is split into independent
+          sub-queries, each retrieved in parallel. That split is the prism: one beam in, a spectrum out.
+          When a late detail arrives, the decomposer marks only the <b>affected</b> sub-queries for a second pass.</p>
+      </div>
+      <div class="step">
+        <div class="n"><b>3</b>03</div>
+        <div><h3>Hybrid retrieval, rank-fused</h3><p class="s-tag">BM25 + BGE / FAISS<br>reciprocal rank fusion</p></div>
+        <p>Each sub-query runs against two indexes at once: <b>BM25</b> for exact terms, policy numbers and names;
+          <b>BGE embeddings in FAISS</b> for meaning. Reciprocal rank fusion merges the two ranked lists,
+          so a chunk both retrievers like outranks a chunk only one of them loves.</p>
+      </div>
+      <div class="step">
+        <div class="n"><b>4</b>04</div>
+        <div><h3>Verified claims, patched in place</h3><p class="s-tag">citation verifier · claim graph<br>v1 → v2 diff</p></div>
+        <p>The answer is built claim by claim, and a verifier checks each claim against its cited chunk —
+          unsupported claims are dropped or flagged uncertain, never dressed up with a citation.
+          Claims live in a graph keyed by sub-query, so a late detail <b>patches only the touched claims</b>
+          and the rest of the answer stands untouched, with the before/after diff shown.</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <div class="f-word">prism</div>
+      <div class="f-meta">
+        Priyanshu Goyal · Samsung PRISM 3.0 · Theme 4<br>
+        <a href="https://github.com/Priyanshugoyal2301/prism" target="_blank" rel="noopener noreferrer">github.com/Priyanshugoyal2301/prism</a><br>
+        <span id="footerMode">mode — checking…</span>
+      </div>
+    </div>
+    <div class="f-actions">
+      <button type="button" class="btn ghost small" id="resetBtn">Reset session</button>
+      <a class="btn ghost small" href="#bench" style="text-decoration:none;display:inline-block">Back to bench ↑</a>
+    </div>
+    <div class="f-colophon"><span>prism · streaming live RAG</span><span>every claim cited · every patch shown</span><span>Priyanshu Goyal</span></div>
+  </div>
+</footer>
+</main>
+<script>
+"use strict";
+/* prism bench — instrument UI
+   Talks to the same-origin backend: /health /scenarios /replay /metrics
+   /session/{id}/reset and WS /ws/stream/{session_id}. */
+(function () {
+
+var $ = function (id) { return document.getElementById(id); };
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var SPECTRUM = ["#D9481C", "#B07D06", "#0E7C7B", "#2B5EA7", "#6D4AC8", "#B03A6B"];
+
+/* ---------- API base ----------
+   Split deploy: this page is static (GitHub Pages), the FastAPI
+   backend runs elsewhere (Render). Set API_BASE to the backend URL
+   after deploying it, e.g. "https://prism-rag.onrender.com".
+   Leave empty when the backend serves this page itself (local /
+   docker compose) — same-origin is then used. ?api= overrides are
+   honoured only for same-origin/localhost, never arbitrary origins. */
+var API_BASE = "";  /* <-- set to the Render backend URL at deploy time */
+function isLocalHost(hostname) {
+  return ["localhost", "127.0.0.1", "[::1]", "::1"].indexOf(hostname) !== -1;
+}
+function resolveApiBase() {
+  var fallback = window.location.origin;
+  try {
+    var raw = new URLSearchParams(window.location.search).get("api");
+    if (raw) {
+      var u = new URL(raw, window.location.href);
+      if (u.origin === window.location.origin || isLocalHost(u.hostname)) {
+        return u.origin + u.pathname.replace(/\/+$/, "");
+      }
+      return fallback;
+    }
+    if (API_BASE) {
+      var b = new URL(API_BASE);
+      if (b.protocol === "https:" || isLocalHost(b.hostname)) {
+        return b.origin + b.pathname.replace(/\/+$/, "");
+      }
+    }
+  } catch (e) { /* fall through to same origin */ }
+  return fallback;
+}
+var API = resolveApiBase();
+var API_CROSS_ORIGIN = API !== window.location.origin;
+/* On github.io with no API_BASE set there is no backend to talk to;
+   say so honestly instead of pretending to reconnect forever. */
+var BACKEND_NOT_CONFIGURED =
+  !API_BASE && /\.github\.io$/.test(window.location.hostname);
+function wsUrl(sessionId) {
+  var u = new URL(API);
+  u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
+  return u.origin + u.pathname + "/ws/stream/" + encodeURIComponent(sessionId);
+}
+function newSessionId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+
+/* ---------- state ---------- */
+var state = {
+  sessionId: newSessionId(),
+  ws: null, wsOpen: false, reconnectMs: 1000, reconnectTimer: null,
+  online: false, rulesOnly: null,
+  cards: new Map(),           // sub_query_id -> card record
+  colorSeq: 0,
+  answerVersion: 0, finalSent: false, answerAfterFinal: false,
+  lateBeam: false,
+  chunkSeq: 0, clockS: 0,
+  queue: [], queueIdx: 0, streamTimer: null, paused: false, streaming: false,
+  runStart: null, pageStart: performance.now(),
+  geom: null
 };
 
-async function loadScenarios() {
-  try {
-    const r = await fetch(`${apiBase}/scenarios`);
-    const data = await r.json();
-    const sel = document.getElementById('scenario-select');
-    data.scenarios.forEach(s => {
-      const opt = document.createElement('option');
-      opt.value = s;
-      opt.textContent = s.replace(/_/g, ' ');
-      sel.appendChild(opt);
-    });
-  } catch (e) { console.warn('Could not load scenarios:', e); }
+var els = {
+  dot: $("statusDot"), statusText: $("statusText"), mode: $("modeReadout"),
+  corpus: $("corpusReadout"), version: $("versionReadout"),
+  banner: $("offlineBanner"), offlineText: $("offlineText"),
+  question: $("question"), streamBtn: $("streamBtn"), pauseBtn: $("pauseBtn"),
+  speed: $("speedSel"), echo: $("echo"),
+  lateInput: $("lateInput"), lateBtn: $("lateBtn"),
+  chip: $("controllerChip"), chipState: $("controllerState"), chipReason: $("controllerReason"),
+  prov: $("provisionalBadge"), verBadge: $("versionBadge"),
+  stage: $("stage"), svg: $("beamSvg"), cards: $("cards"),
+  answerVer: $("answerVer"), answerMeta: $("answerMeta"), answerBody: $("answerBody"),
+  answerCites: $("answerCites"), answerUnc: $("answerUnc"),
+  diffPanel: $("diffPanel"), diffHead: $("diffHead"), diffSummary: $("diffSummary"), diffOps: $("diffOps"),
+  logBody: $("logBody"), logEmpty: $("logEmpty"), logBox: $("logBox"),
+  scenarioBtns: $("scenarioBtns"), replayStatus: $("replayStatus"),
+  metricsBody: $("metricsBody"), metricsEmpty: $("metricsEmpty"), metricsStatus: $("metricsStatus"),
+  footerMode: $("footerMode"), resetBtn: $("resetBtn")
+};
+
+function h(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+function fmtMs(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return (Math.round(v * 10) / 10).toLocaleString("en-IN") + " ms";
+}
+function humanize(s) { return String(s || "").replace(/_/g, " "); }
+
+/* ---------- waveform (deterministic bars, vermilion firing zone) ---------- */
+(function wave() {
+  var box = $("waveBars"), seed = 7;
+  for (var i = 0; i < 96; i++) {
+    seed = (seed * 37 + 11) % 101;
+    var env = Math.sin((i / 96) * Math.PI) * 0.65 + 0.35;
+    var bar = document.createElement("i");
+    bar.style.height = Math.max(6, Math.round((8 + (seed % 34)) * env)) + "px";
+    if (i >= 52 && i <= 66) bar.className = "hot";
+    if (!reducedMotion) bar.style.animationDelay = (i * 18) + "ms";
+    box.appendChild(bar);
+  }
+})();
+
+/* ---------- telemetry log ---------- */
+function logEvent(tag, msg, kind) {
+  els.logEmpty.style.display = "none";
+  var t0 = state.runStart !== null ? state.runStart : state.pageStart;
+  var elapsed = Math.max(0, Math.round(performance.now() - t0));
+  var tr = h("tr", kind || "");
+  tr.appendChild(h("td", "t", "+" + String(elapsed).padStart(5, "0") + " ms"));
+  tr.appendChild(h("td", "tag", tag));
+  tr.appendChild(h("td", "msg", msg));
+  els.logBody.appendChild(tr);
+  while (els.logBody.rows.length > 90) els.logBody.deleteRow(0);
+  els.logBox.scrollTop = els.logBox.scrollHeight;
 }
 
-// ── WebSocket ─────────────────────────────────────────────────────────────
-function connectWS() {
-  if (ws) ws.close();
-  const wsUrl = `${apiBase.replace('http', 'ws')}/ws/stream/${sessionId}`;
-  setStatus('connecting', 'Connecting...');
-  ws = new WebSocket(wsUrl);
-
-  ws.onopen = () => {
-    setStatus('connected', 'Live');
-    addEvent('info', 'WS', 'WebSocket connected');
-  };
-  ws.onclose = () => {
-    setStatus('disconnected', 'Disconnected');
-    addEvent('info', 'WS', 'Connection closed');
-  };
-  ws.onerror = () => {
-    setStatus('error', 'Error');
-    addEvent('error', 'WS', 'Connection error');
-  };
-  ws.onmessage = (ev) => {
-    try { handleServerMessage(JSON.parse(ev.data)); }
-    catch (e) { console.error('Parse error:', e); }
-  };
+/* ---------- controller chip + badges ---------- */
+function setController(decision, reason, confidence) {
+  var cls = decision === "RETRIEVE" ? "chip retrieve"
+          : decision === "WAIT" ? "chip wait"
+          : decision === "NO_RETRIEVAL" ? "chip no" : "chip";
+  els.chip.className = cls;
+  els.chipState.textContent = decision ? "controller · " + decision : "controller · idle";
+  var bits = [];
+  if (reason) bits.push(humanize(reason));
+  if (confidence !== undefined && confidence !== null && !isNaN(confidence)) {
+    bits.push("confidence " + Math.round(confidence * 100) + "%");
+  }
+  els.chipReason.textContent = bits.length ? bits.join(" · ") : "stream a question to wake the controller";
 }
-
-function handleServerMessage(msg) {
-  const { type, payload } = msg;
-  if (type === 'controller_decision') {
-    const cls = `ctrl-${payload.decision}`;
-    addEvent(
-      payload.decision === 'RETRIEVE' ? 'retrieve' : (payload.decision === 'NO_RETRIEVAL' ? 'suppress' : 'info'),
-      payload.decision,
-      `${payload.reason} (conf: ${(payload.confidence*100).toFixed(0)}%)`,
-    );
-  } else if (type === 'decomposition') {
-    payload.sub_queries.forEach(sq => addSubQuery(sq));
-    addEvent('info', 'Decompose', `${payload.sub_queries.length} sub-queries ${payload.is_refinement ? '(refinement)' : ''}`);
-  } else if (type === 'retrieval_started') {
-    updateSubQueryStatus(payload.sub_query_id, 'running');
-    addEvent('retrieve', 'Retrieval', `[${payload.sub_query_id}] ${payload.query.slice(0,40)}...`);
-  } else if (type === 'answer_complete') {
-    renderAnswer(payload);
-    updateSubQueriesFromAnswer(payload.claims || []);
-    addEvent('answer', `Answer v${payload.version}`, `${(payload.claims||[]).length} claims, ${(payload.citations||[]).length} citations`);
-    document.getElementById('answer-loading').style.display = 'none';
-  } else if (type === 'suppressed_retrieval') {
-    addEvent('suppress', 'Suppressed', payload.reason);
-  } else if (type === 'answer_diff') {
-    renderDiff(payload);
-    addEvent('answer', 'Delta Patch', payload.summary);
-  } else if (type === 'turn_record') {
-    document.getElementById('answer-loading').style.display = 'none';
+function refreshBadges() {
+  var provisional = state.streaming || (state.finalSent && !state.answerAfterFinal);
+  els.prov.classList.toggle("show", !!provisional);
+  if (state.answerVersion > 0) {
+    els.verBadge.textContent = "answer v" + state.answerVersion;
+    els.verBadge.classList.add("show");
+  } else {
+    els.verBadge.classList.remove("show");
   }
 }
 
-// ── Replay ────────────────────────────────────────────────────────────────
-async function startReplay() {
-  const scenario = document.getElementById('scenario-select').value;
-  if (!scenario) { alert('Select a scenario first.'); return; }
-
-  resetUI();
-  document.getElementById('answer-loading').style.display = 'inline-block';
-  addEvent('info', 'Replay', `Starting scenario: ${scenario}`);
-
-  try {
-    const r = await fetch(`${apiBase}/replay`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scenario_name: scenario, session_id: sessionId, speed_multiplier: 100 })
-    });
-    if (!r.ok) throw new Error(await r.text());
-    const data = await r.json();
-    processReplayResult(data);
-  } catch (e) {
-    addEvent('error', 'Replay Error', String(e));
-    document.getElementById('answer-loading').style.display = 'none';
+/* ---------- document cards ---------- */
+var IDLE_SLOTS = [
+  { id: "SQ · 01", q: "first sub-query lands here", s: "awaiting decomposition", w: ["88%", "64%"] },
+  { id: "SQ · 02", q: "second beam, second document", s: "one card per sub-query", w: ["76%", "52%"] },
+  { id: "SQ · 03", q: "claims arrive with citations attached", s: "support % on every chip", w: ["82%", "58%"] }
+];
+function citeChip(c) {
+  var chip = h("span", "cite");
+  var label = [c.doc_id, c.section ? "§" + c.section : ""].filter(Boolean).join(" ");
+  chip.appendChild(h("b", "", label || c.chunk_id || "source"));
+  if (c.support_score !== undefined && c.support_score !== null && !isNaN(c.support_score)) {
+    var pct = c.support_score <= 1 ? Math.round(c.support_score * 100) : Math.round(c.support_score);
+    chip.appendChild(document.createTextNode(" · "));
+    chip.appendChild(h("span", "sup", pct + "% support"));
   }
+  if (c.verified) chip.title = "verified against source text";
+  return chip;
+}
+function renderCards(animateBeams) {
+  els.cards.replaceChildren();
+  if (state.cards.size === 0) {
+    IDLE_SLOTS.forEach(function (slot, i) {
+      var card = h("article", "doc idle");
+      card.dataset.beam = "idle";
+      card.dataset.color = SPECTRUM[i % SPECTRUM.length];
+      var top = h("div", "d-top");
+      var id = h("span", "d-id", slot.id); id.style.color = SPECTRUM[i % SPECTRUM.length];
+      top.appendChild(id);
+      top.appendChild(h("span", "d-status", slot.s));
+      card.appendChild(top);
+      card.appendChild(h("div", "d-query", slot.q));
+      var ghost = h("div", "ghost-lines");
+      slot.w.forEach(function (w) { var g = h("i"); g.style.width = w; ghost.appendChild(g); });
+      card.appendChild(ghost);
+      els.cards.appendChild(card);
+    });
+  } else {
+    state.cards.forEach(function (rec) {
+      var card = h("article", "doc" + (rec.patched ? " patched" : ""));
+      card.dataset.beam = rec.patched ? "patched" : "active";
+      card.dataset.color = rec.color;
+      card.dataset.sq = rec.id;
+      card.style.borderLeftColor = rec.patched ? "#6D4AC8" : rec.color;
+      var top = h("div", "d-top");
+      var id = h("span", "d-id", rec.id); id.style.color = rec.color;
+      top.appendChild(id);
+      top.appendChild(h("span", "patched-tag", "patched · v" + Math.max(2, state.answerVersion)));
+      top.appendChild(h("span", "d-status", rec.status || ""));
+      card.appendChild(top);
+      card.appendChild(h("div", "d-query", rec.text));
+      if (rec.claims.length) {
+        var list = h("div", "d-claims");
+        rec.claims.forEach(function (claim) {
+          var c = h("div", "claim");
+          c.appendChild(h("span", "c-text", claim.text || ""));
+          if (claim.is_uncertain) c.appendChild(h("span", "tag-unc", "uncertain"));
+          if (claim.citations && claim.citations.length) {
+            var cites = h("div", "cites");
+            claim.citations.forEach(function (cit) { cites.appendChild(citeChip(cit)); });
+            c.appendChild(cites);
+          }
+          list.appendChild(c);
+        });
+        card.appendChild(list);
+      }
+      els.cards.appendChild(card);
+    });
+  }
+  requestAnimationFrame(function () { drawScene(!!animateBeams); });
+}
+function upsertCard(id, text) {
+  var rec = state.cards.get(id);
+  if (!rec) {
+    rec = { id: id, text: text || id, color: SPECTRUM[state.colorSeq++ % SPECTRUM.length],
+            status: "retrieving…", claims: [], patched: false };
+    state.cards.set(id, rec);
+  } else if (text) {
+    rec.text = text;
+  }
+  return rec;
 }
 
-function processReplayResult(data) {
-  const tr = data.turn_record;
-  const tel = data.telemetry_events || [];
+/* ---------- beam diagram (SVG drawn to the real card positions) ---------- */
+var SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs) {
+  var n = document.createElementNS(SVGNS, tag);
+  for (var k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+function svgText(x, y, str, anchor, fill) {
+  var t = s("text", { x: x, y: y, "text-anchor": anchor || "start",
+    "font-family": "'IBM Plex Mono',monospace", "font-size": "9.5",
+    "letter-spacing": "1.6", fill: fill || "#857D6D" });
+  t.textContent = str;
+  return t;
+}
+function drawScene(animate) {
+  var stage = els.stage, svg = els.svg;
+  var W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.replaceChildren();
 
-  // Process telemetry events in order
-  tel.forEach(ev => {
-    const et = ev.event_type;
-    if (et === 'chunk_received') addEvent('chunk', 'Chunk', ev.payload.text || '');
-    else if (et === 'controller_decision') {
-      addEvent(
-        ev.payload.decision === 'RETRIEVE' ? 'retrieve' : (ev.payload.decision === 'NO_RETRIEVAL' ? 'suppress' : 'info'),
-        ev.payload.decision, ev.payload.reason
-      );
-    } else if (et === 'decomposition') {
-      (ev.payload.sub_queries || []).forEach((t, i) =>
-        addSubQuery({ id: `sq_${i}`, text: t })
-      );
-    } else if (et === 'retrieval_started') {
-      addEvent('retrieve', 'Retrieval', ev.payload.query || '');
-    } else if (et === 'synthesis_first_token') {
-      addEvent('answer', 'First Token', `TTFT: ${ev.payload.ttft_ms}ms`);
-    } else if (et === 'suppressed_retrieval') {
-      addEvent('suppress', 'Suppressed', ev.payload.reason || '');
-    } else if (et === 'answer_version_bump') {
-      addEvent('answer', `v${ev.payload.answer_version}`, `E2E: ${ev.payload.e2e_ms}ms`);
+  var narrow = window.innerWidth <= 900;
+  var px = narrow ? W / 2 : Math.min(W * 0.27, 300);
+  var py = narrow ? 118 : Math.max(150, Math.min(H * 0.4, 300));
+  var halfBase = narrow ? 54 : 60, apexY = py - (narrow ? 56 : 64), baseY = py + (narrow ? 46 : 52);
+  var apex = [px, apexY], bl = [px - halfBase, baseY], br = [px + halfBase, baseY];
+  /* point on the left face where the input beam enters */
+  var entryY = py - 6, tFace = (entryY - apexY) / (baseY - apexY);
+  var entry = [apex[0] + (bl[0] - apex[0]) * tFace, entryY];
+  var src = narrow ? [Math.max(24, px - 150), 30] : [14, entryY];
+  if (narrow) entry = [px - 26, py - 14];
+  state.geom = { src: src, entry: entry, px: px, py: py, narrow: narrow };
+
+  var defs = s("defs", {});
+  var grad = s("linearGradient", { id: "specGrad", x1: "0", y1: "0", x2: "1", y2: "0" });
+  [["0", "#D9481C"], [".35", "#D9930D"], [".62", "#0E7C7B"], ["1", "#6D4AC8"]].forEach(function (st) {
+    grad.appendChild(s("stop", { offset: st[0], "stop-color": st[1] }));
+  });
+  defs.appendChild(grad);
+  var caustic = s("radialGradient", { id: "causticGrad", cx: ".5", cy: ".5", r: ".5" });
+  caustic.appendChild(s("stop", { offset: "0", "stop-color": "#D9930D", "stop-opacity": ".5" }));
+  caustic.appendChild(s("stop", { offset: ".6", "stop-color": "#0E7C7B", "stop-opacity": ".22" }));
+  caustic.appendChild(s("stop", { offset: "1", "stop-color": "#6D4AC8", "stop-opacity": "0" }));
+  defs.appendChild(caustic);
+  svg.appendChild(defs);
+
+  /* ground rule + caustic pool under the prism */
+  svg.appendChild(s("line", { x1: px - halfBase - 34, y1: baseY + 16, x2: px + halfBase + 54, y2: baseY + 16,
+    stroke: "#CBC1AB", "stroke-width": "1", "stroke-dasharray": "2 4" }));
+  svg.appendChild(s("ellipse", { cx: px + 16, cy: baseY + 15, rx: halfBase + 34, ry: 11, fill: "url(#causticGrad)" }));
+
+  /* incoming beam */
+  svg.appendChild(s("line", { x1: src[0], y1: src[1], x2: entry[0], y2: entry[1],
+    stroke: "#D9481C", "stroke-width": "7", "stroke-linecap": "round", opacity: ".13" }));
+  svg.appendChild(s("line", { x1: src[0], y1: src[1], x2: entry[0], y2: entry[1],
+    stroke: "#D9481C", "stroke-width": "2.4", "stroke-linecap": "round" }));
+  svg.appendChild(s("circle", { cx: src[0], cy: src[1], r: "3.4", fill: "#D9481C" }));
+  svg.appendChild(svgText(src[0], src[1] - 12, "TRANSCRIPT IN", "start", "#B53A14"));
+
+  /* spectral smear inside the glass */
+  var exitTop = [px + halfBase * 0.42, py - 22], exitBot = [px + halfBase * 0.78, py + 26];
+  svg.appendChild(s("polygon", {
+    points: entry.join(",") + " " + exitTop.join(",") + " " + exitBot.join(","),
+    fill: "url(#specGrad)", opacity: ".34" }));
+
+  /* glass prism */
+  svg.appendChild(s("polygon", {
+    points: apex.join(",") + " " + bl.join(",") + " " + br.join(","),
+    fill: "rgba(255,253,248,.38)", stroke: "#1A1712", "stroke-width": "1.4", "stroke-linejoin": "round" }));
+  svg.appendChild(s("line", { x1: apex[0], y1: apex[1], x2: px, y2: baseY,
+    stroke: "#1A1712", "stroke-width": ".7", opacity: ".28" }));
+  svg.appendChild(s("line", { x1: apex[0] - 8, y1: apex[1] + 22, x2: bl[0] + 14, y2: baseY - 8,
+    stroke: "#FFFFFF", "stroke-width": "3", opacity: ".55", "stroke-linecap": "round" }));
+  svg.appendChild(svgText(px, baseY + 38, "PRISM · DECOMPOSE", "middle"));
+
+  /* late-detail beam re-entering the prism */
+  if (state.lateBeam) {
+    var lsrc = narrow ? [W - 26, 30] : [14, H - 30];
+    var lentry = narrow ? [px + 26, py - 14] : [bl[0] + 6, baseY - 4];
+    svg.appendChild(s("line", { x1: lsrc[0], y1: lsrc[1], x2: lentry[0], y2: lentry[1],
+      stroke: "#6D4AC8", "stroke-width": "2", "stroke-dasharray": "6 5", "stroke-linecap": "round" }));
+    svg.appendChild(s("circle", { cx: lsrc[0], cy: lsrc[1], r: "3.4", fill: "#6D4AC8" }));
+    svg.appendChild(svgText(lsrc[0], lsrc[1] - 12, "LATE DETAIL", narrow ? "end" : "start", "#6D4AC8"));
+    state.geom.lateSrc = lsrc; state.geom.lateEntry = lentry;
+  }
+
+  /* one beam per card, landing on the card itself */
+  var stageRect = stage.getBoundingClientRect();
+  var cardEls = els.cards.children;
+  for (var i = 0; i < cardEls.length; i++) {
+    var cardEl = cardEls[i], r = cardEl.getBoundingClientRect();
+    var mode = cardEl.dataset.beam || "idle";
+    var color = mode === "patched" ? "#6D4AC8" : (cardEl.dataset.color || "#857D6D");
+    var origin = [px + halfBase * (0.46 + i * 0.09), py - 18 + i * 13];
+    var target = narrow
+      ? [r.left - stageRect.left + Math.min(64 + i * 26, r.width - 24), r.top - stageRect.top]
+      : [r.left - stageRect.left, r.top - stageRect.top + Math.min(34, r.height / 2)];
+    var ctrl = narrow
+      ? [target[0], origin[1] + 84]
+      : [(origin[0] + target[0]) / 2, origin[1] + (target[1] - origin[1]) * 0.12];
+    var d = "M" + origin[0] + "," + origin[1] + " Q" + ctrl[0] + "," + ctrl[1] + " " + target[0] + "," + target[1];
+    if (mode !== "idle") {
+      svg.appendChild(s("path", { d: d, fill: "none", stroke: color, "stroke-width": "7",
+        "stroke-linecap": "round", opacity: ".12" }));
     }
+    var beam = s("path", { d: d, fill: "none", stroke: color,
+      "stroke-width": mode === "idle" ? "1.4" : "2.1", "stroke-linecap": "round",
+      opacity: mode === "idle" ? ".3" : ".95" });
+    if (mode === "patched") beam.setAttribute("stroke-dasharray", "6 5");
+    svg.appendChild(beam);
+    if (mode !== "idle") {
+      var trail = s("path", { d: d, fill: "none", stroke: color, "stroke-width": "2.6",
+        "stroke-linecap": "round", opacity: ".5", "class": "beam-trail" });
+      svg.appendChild(trail);
+    }
+    svg.appendChild(s("circle", { cx: target[0], cy: target[1], r: mode === "idle" ? "2.4" : "3.6",
+      fill: color, opacity: mode === "idle" ? ".45" : "1" }));
+    if (animate && mode !== "idle" && !reducedMotion && beam.getTotalLength) {
+      var len = beam.getTotalLength();
+      beam.style.strokeDasharray = mode === "patched" ? "6 5" : String(len);
+      if (mode !== "patched") {
+        beam.animate(
+          [{ strokeDashoffset: String(len) }, { strokeDashoffset: "0" }],
+          { duration: 620, delay: i * 110, easing: "cubic-bezier(.3,.7,.3,1)", fill: "backwards" });
+      }
+    }
+  }
+}
+var resizeQueued = false;
+function queueDraw() {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(function () { resizeQueued = false; drawScene(false); });
+}
+if (window.ResizeObserver) {
+  new ResizeObserver(queueDraw).observe(els.stage);
+  new ResizeObserver(queueDraw).observe(els.cards);
+}
+window.addEventListener("resize", queueDraw);
+
+function spawnPulse(violet) {
+  if (reducedMotion || !state.geom) return;
+  var g = state.geom;
+  var from = violet && g.lateSrc ? g.lateSrc : g.src;
+  var to = violet && g.lateEntry ? g.lateEntry : g.entry;
+  var dot = h("div", "pulse" + (violet ? " violet" : ""));
+  els.stage.appendChild(dot);
+  var anim = dot.animate([
+    { transform: "translate(" + (from[0] - 4) + "px," + (from[1] - 4) + "px) scale(.7)", opacity: ".4" },
+    { transform: "translate(" + (to[0] - 4) + "px," + (to[1] - 4) + "px) scale(1.15)", opacity: "1" }
+  ], { duration: 620, easing: "cubic-bezier(.4,.6,.4,1)" });
+  anim.onfinish = function () { dot.remove(); };
+}
+
+/* ---------- answer + diff rendering ---------- */
+function renderAnswer(version, answer, citations, uncertainty, meta) {
+  state.answerVersion = version || state.answerVersion;
+  els.answerVer.textContent = state.answerVersion ? "· v" + state.answerVersion : "";
+  els.answerMeta.textContent = meta || "";
+  els.answerBody.textContent = answer || "(empty answer returned)";
+  els.answerBody.classList.remove("empty");
+  els.answerCites.replaceChildren();
+  (citations || []).forEach(function (c) {
+    els.answerCites.appendChild(citeChip(typeof c === "string" ? { doc_id: c } : c));
   });
-
-  // Render final answer
-  if (tr.answer) {
-    renderAnswerFromTurnRecord(tr);
-  }
-  document.getElementById('answer-loading').style.display = 'none';
-  refreshMetrics();
-}
-
-// ── Live typing ───────────────────────────────────────────────────────────
-async function sendChunk(isFinal) {
-  const text = document.getElementById('transcript-input').value.trim();
-  if (!text) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    connectWS();
-    setTimeout(() => sendChunk(isFinal), 500);
-    return;
-  }
-  ws.send(JSON.stringify({
-    type: 'chunk',
-    chunk_id: `c_${Date.now()}`,
-    text,
-    t_start_s: Date.now() / 1000,
-    is_final: isFinal
-  }));
-  addEvent('chunk', 'Sent', text.slice(0, 50) + (text.length > 50 ? '...' : ''));
-  if (isFinal) {
-    document.getElementById('transcript-input').value = '';
-    document.getElementById('answer-loading').style.display = 'inline-block';
-  }
-}
-
-// ── Render ────────────────────────────────────────────────────────────────
-function clearAnswerCards() {
-  // Remove all answer-card, diff-section children but keep answer-empty
-  const panel = document.getElementById('answer-panel');
-  Array.from(panel.children).forEach(c => {
-    if (!c.id || c.id !== 'answer-empty') panel.removeChild(c);
-  });
-}
-
-function renderAnswer(payload) {
-  const claims = payload.claims || [];
-  const citations = payload.citations || [];
-  const version = payload.version || 1;
-  const uncertainty = payload.uncertainty || '';
-
-  const emptyEl = document.getElementById('answer-empty');
-  if (emptyEl) emptyEl.style.display = 'none';
-  const badge = document.getElementById('answer-version-badge');
-  badge.textContent = `v${version}`;
-  badge.style.display = 'flex';
-  currentVersion = version;
-
-  const panel = document.getElementById('answer-panel');
-  clearAnswerCards();
-  const card = document.createElement('div');
-  card.className = 'answer-card';
-  card.id = `answer-v${version}`;
-
-  let html = `<div class="answer-card-header">
-    <div style="font-size:13px;font-weight:600;color:var(--text)">Answer Version ${version}</div>
-  </div>`;
-
-  if (claims.length) {
-    claims.forEach(c => {
-      const cits = (c.citations || []).filter(ci => ci.verified !== false);
-      const citTags = cits.map(ci => `<span class="citation-tag">${ci.chunk_id || ci}</span>`).join('');
-      const uncert = c.is_uncertain ? '<span class="uncertain-tag">&#9888; Uncertain</span>' : '';
-      html += `<div class="claim-block">
-        <div class="claim-text">${escHtml(c.text)}</div>
-        <div class="claim-meta">${citTags}${uncert}</div>
-      </div>`;
-    });
-  } else if (payload.answer) {
-    html += `<div class="answer-text">${escHtml(payload.answer)}</div>`;
-  }
-
   if (uncertainty) {
-    html += `<div class="uncertainty-block">&#9888; ${escHtml(uncertainty)}</div>`;
+    els.answerUnc.textContent = uncertainty;
+    els.answerUnc.classList.add("show");
+  } else {
+    els.answerUnc.classList.remove("show");
   }
-
-  if (citations.length) renderCitationPool(citations);
-
-  card.innerHTML = html;
-  panel.appendChild(card);
+  refreshBadges();
 }
-
-function renderAnswerFromTurnRecord(tr) {
-  const emptyEl = document.getElementById('answer-empty');
-  if (emptyEl) emptyEl.style.display = 'none';
-  const badge = document.getElementById('answer-version-badge');
-  badge.textContent = `v${tr.answer_version}`;
-  badge.style.display = 'flex';
-
-  const panel = document.getElementById('answer-panel');
-  clearAnswerCards();
-  const card = document.createElement('div');
-  card.className = 'answer-card';
-
-  let html = `<div class="answer-card-header">
-    <div style="font-size:13px;font-weight:600;color:var(--text)">Answer Version ${tr.answer_version}</div>
-  </div>
-  <div class="answer-text">${escHtml(tr.answer || '(no answer)')}</div>`;
-
-  if (tr.citations && tr.citations.length) {
-    html += `<div class="claim-meta" style="margin-top:12px;">
-      ${tr.citations.map(c => `<span class="citation-tag">${escHtml(c)}</span>`).join('')}
-    </div>`;
-    renderCitationPool(tr.citations);
-  }
-
-  if (tr.uncertainty) {
-    html += `<div class="uncertainty-block" style="margin-top:10px;">&#9888; ${escHtml(tr.uncertainty)}</div>`;
-  }
-
-  if (tr.sub_queries && tr.sub_queries.length) {
-    tr.sub_queries.forEach((sq, i) =>
-      addSubQuery({ id: `sq_${i}`, text: sq })
-    );
-  }
-
-  card.innerHTML = html;
-  panel.appendChild(card);
-}
-
 function renderDiff(diff) {
-  const panel = document.getElementById('answer-panel');
-  const diffCard = document.createElement('div');
-  diffCard.className = 'diff-section';
-  let html = `<h4>Delta Patch: v${diff.version_from} → v${diff.version_to}</h4>`;
-  (diff.ops || []).forEach(op => {
-    const cls = `diff-${op.op.toLowerCase()}`;
-    html += `<div class="diff-op ${cls}">
-      <div class="diff-op-label" style="color:${op.op==='RETAIN'?'var(--text-muted)':op.op==='ADD'?'var(--success)':'var(--accent-3)'}">${op.op}</div>
-      ${escHtml(op.text_after || op.text_before || '')}
-    </div>`;
+  if (!diff) return;
+  els.diffHead.textContent = "Patch · v" + diff.version_from + " → v" + diff.version_to;
+  els.diffSummary.textContent = diff.summary || "";
+  els.diffOps.replaceChildren();
+  (diff.ops || []).forEach(function (op) {
+    var row = h("div", "op");
+    row.appendChild(h("span", "op-kind", op.op || "update"));
+    if (op.text_before) {
+      row.appendChild(h("s", "", op.text_before));
+      row.appendChild(document.createTextNode("  →  "));
+    }
+    if (op.text_after) row.appendChild(h("span", "after", op.text_after));
+    if (op.citations_added && op.citations_added.length) {
+      var cites = h("div", "cites");
+      op.citations_added.forEach(function (c) {
+        cites.appendChild(citeChip(typeof c === "string" ? { doc_id: c } : c));
+      });
+      row.appendChild(cites);
+    }
+    els.diffOps.appendChild(row);
+    /* highlight the card that owns the patched claim */
+    state.cards.forEach(function (rec) {
+      rec.claims.forEach(function (claim) {
+        if (claim.claim_id && op.claim_id && claim.claim_id === op.claim_id) rec.patched = true;
+      });
+    });
   });
-  diffCard.innerHTML = html;
-  panel.appendChild(diffCard);
+  els.diffPanel.classList.add("show");
+  renderCards(true);
+}
+function clearBench() {
+  state.cards.clear(); state.colorSeq = 0;
+  state.answerVersion = 0; state.finalSent = false; state.answerAfterFinal = false;
+  state.lateBeam = false;
+  els.answerVer.textContent = ""; els.answerMeta.textContent = "";
+  els.answerBody.textContent = "No answer yet. The first verified answer lands here, with its citations on the cards above.";
+  els.answerBody.classList.add("empty");
+  els.answerCites.replaceChildren();
+  els.answerUnc.classList.remove("show");
+  els.diffPanel.classList.remove("show");
+  els.echo.replaceChildren(); els.echo.classList.remove("show");
+  setController(null);
+  renderCards(false);
+  refreshBadges();
 }
 
-function renderCitationPool(citations) {
-  const pool = document.getElementById('citations-panel');
-  pool.innerHTML = '';
-  citations.forEach(cit => {
-    const div = document.createElement('div');
-    div.style.cssText = 'margin-bottom:6px;';
-    div.innerHTML = `<span class="citation-tag">${escHtml(cit)}</span>`;
-    pool.appendChild(div);
-  });
+/* ---------- HTTP helpers ---------- */
+function fetchJSON(path, options, timeoutMs) {
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 6000);
+  var opts = options || {};
+  opts.signal = ctrl.signal;
+  return fetch(API + path, opts).then(function (res) {
+    clearTimeout(timer);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }, function (err) { clearTimeout(timer); throw err; });
+}
+function refreshControls() {
+  els.streamBtn.disabled = !state.wsOpen || state.streaming;
+  els.lateBtn.disabled = !state.wsOpen || state.streaming;
+  els.pauseBtn.disabled = !state.streaming;
 }
 
-// ── Sub-queries ───────────────────────────────────────────────────────────
-function addSubQuery(sq) {
-  subQueries[sq.id] = sq;
-  renderSubQueries();
-}
-function updateSubQueryStatus(id, status) {
-  if (subQueries[id]) subQueries[id].status = status;
-  renderSubQueries();
-}
-function updateSubQueriesFromAnswer(claims) {
-  Object.keys(subQueries).forEach(id => subQueries[id].status = 'done');
-  renderSubQueries();
-}
-function renderSubQueries() {
-  const panel = document.getElementById('sub-queries-panel');
-  panel.innerHTML = '';
-  const sqs = Object.values(subQueries);
-  document.getElementById('sq-count').textContent = sqs.length;
-  if (!sqs.length) {
-    panel.innerHTML = '<div style="padding:12px;color:var(--text-muted);font-size:12px;">No sub-queries yet</div>';
-    return;
+/* ---------- health ---------- */
+var scenariosLoaded = false;
+function setHealth(health) {
+  state.online = !!health;
+  els.dot.className = "dot " + (health && state.wsOpen ? "on" : health ? "" : "off");
+  els.statusText.textContent = health ? "backend online"
+    : BACKEND_NOT_CONFIGURED ? "backend not configured"
+    : API_CROSS_ORIGIN ? "backend waking…" : "backend offline";
+  if (!health && els.offlineText) {
+    els.offlineText.textContent = BACKEND_NOT_CONFIGURED
+      ? "This static page has no backend configured yet (API_BASE is empty). The live bench needs the prism server — see the repo README deploy section."
+      : API_CROSS_ORIGIN
+        ? "The free-tier backend sleeps when idle and can take ~50 seconds to wake. This page keeps retrying on its own."
+        : "The bench needs the prism server. Start it, then this page reconnects on its own.";
   }
-  sqs.forEach(sq => {
-    const status = sq.status || 'pending';
-    const card = document.createElement('div');
-    card.className = `sub-query-card ${status}`;
-    card.innerHTML = `<div class="sub-query-id">${escHtml(sq.id)} ${status==='running'?'<div class="spinner" style="display:inline-block"></div>':''}</div>
-      <div class="sub-query-text">${escHtml(sq.text)}</div>
-      ${sq.hits !== undefined ? `<div class="sub-query-hits">${sq.hits} hits retrieved</div>` : ''}`;
-    panel.appendChild(card);
+  els.banner.classList.toggle("show", !health);
+  if (health) {
+    state.rulesOnly = !!health.rules_only_mode;
+    els.mode.textContent = state.rulesOnly ? "rules-only" : "LLM";
+    els.corpus.textContent = health.corpus_loaded
+      ? Number(health.index_chunks || 0).toLocaleString("en-IN") + " chunks"
+      : "not loaded";
+    els.version.textContent = health.version ? "v" + health.version : "—";
+    els.footerMode.textContent = state.rulesOnly
+      ? "mode — rules-only: deterministic synthesis, no LLM calls; citations still verifier-checked"
+      : "mode — LLM synthesis enabled; every claim still passes the citation verifier";
+    if (!scenariosLoaded) fetchScenarios();
+  } else {
+    els.mode.textContent = "—"; els.corpus.textContent = "—"; els.version.textContent = "—";
+    els.footerMode.textContent = "mode — unknown while the backend is offline";
+  }
+}
+function pollHealth() {
+  if (BACKEND_NOT_CONFIGURED) { setHealth(null); return; }
+  /* Cross-origin = free-tier backend; allow for a cold-start wake. */
+  fetchJSON("/health", null, API_CROSS_ORIGIN ? 60000 : 4000)
+    .then(setHealth, function () { setHealth(null); });
+}
+
+/* ---------- websocket ---------- */
+function connectWs() {
+  var ws;
+  try { ws = new WebSocket(wsUrl(state.sessionId)); }
+  catch (e) { scheduleReconnect(); return; }
+  state.ws = ws;
+  ws.onopen = function () {
+    state.wsOpen = true; state.reconnectMs = 1000;
+    logEvent("socket", "connected · session " + state.sessionId.slice(0, 8), "good");
+    refreshControls(); pollHealth();
+  };
+  ws.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    handleWs(msg.type, msg.payload || {});
+  };
+  ws.onclose = function () {
+    if (state.wsOpen) logEvent("socket", "disconnected — reconnecting with backoff", "hot");
+    state.wsOpen = false; refreshControls(); scheduleReconnect();
+  };
+  ws.onerror = function () { try { ws.close(); } catch (e) {} };
+}
+function scheduleReconnect() {
+  if (state.reconnectTimer) return;
+  var wait = state.reconnectMs;
+  state.reconnectMs = Math.min(state.reconnectMs * 2, 15000);
+  state.reconnectTimer = setTimeout(function () {
+    state.reconnectTimer = null; connectWs();
+  }, wait);
+}
+function handleWs(type, p) {
+  if (type === "controller_decision") {
+    setController(p.decision, p.reason, p.confidence);
+    logEvent("controller", p.decision + " · " + humanize(p.reason) +
+      (p.trigger ? " · trigger " + humanize(p.trigger) : ""),
+      p.decision === "RETRIEVE" ? "good" : "");
+  } else if (type === "suppressed_retrieval") {
+    setController("NO_RETRIEVAL", p.reason);
+    if (state.finalSent) state.answerAfterFinal = true;
+    refreshBadges();
+    logEvent("suppressed", "retrieval suppressed · " + humanize(p.reason) + " — existing evidence stands");
+  } else if (type === "decomposition") {
+    var subs = p.sub_queries || [];
+    subs.forEach(function (sq) {
+      var rec = upsertCard(sq.id, sq.text);
+      rec.status = p.is_refinement ? "re-retrieving…" : "retrieving…";
+    });
+    renderCards(true);
+    logEvent("decomposition", subs.length + " sub-quer" + (subs.length === 1 ? "y" : "ies") +
+      (p.is_refinement ? " (refinement)" : "") + " — " +
+      subs.map(function (sq) { return sq.text; }).join(" · "), "hot");
+  } else if (type === "answer_complete") {
+    state.cards.forEach(function (rec) { rec.claims = []; });
+    (p.claims || []).forEach(function (claim) {
+      var rec = upsertCard(claim.sub_query_id || "SQ", null);
+      rec.claims.push(claim);
+    });
+    state.cards.forEach(function (rec) {
+      rec.status = rec.claims.length
+        ? rec.claims.length + " claim" + (rec.claims.length === 1 ? "" : "s") + " · verified"
+        : "no verified claim";
+    });
+    if (state.finalSent) state.answerAfterFinal = true;
+    renderAnswer(p.version, p.answer, p.citations, p.uncertainty,
+      (p.claims ? p.claims.length : 0) + " claims · " + ((p.citations || []).length) + " citations");
+    renderCards(false);
+    logEvent("answer", "v" + p.version + " complete · " + (p.claims || []).length +
+      " claims · " + (p.citations || []).length + " citations", "good");
+  } else if (type === "answer_diff") {
+    logEvent("patch", "v" + p.version_from + " → v" + p.version_to + " · " +
+      (p.ops || []).length + " op(s)" + (p.summary ? " · " + p.summary : ""), "violet");
+    renderDiff(p);
+  } else if (type === "turn_record") {
+    (p.retrieval_events || []).forEach(function (ev) {
+      state.cards.forEach(function (rec) {
+        if (rec.id === ev.sub_query_id || rec.text === ev.query) {
+          rec.status = ev.n_hits + " hits · " + fmtMs(ev.latency_ms) +
+            (ev.cache_hit ? " · cache hit" : "");
+        }
+      });
+    });
+    renderCards(false);
+    if (p.answer && p.answer !== els.answerBody.textContent) {
+      if (state.finalSent) state.answerAfterFinal = true;
+      renderAnswer(p.answer_version, p.answer, p.citations, p.uncertainty,
+        "reformatted from existing evidence · no new retrieval");
+    }
+    logEvent("turn", p.end_to_end_ms
+      ? "end-to-end " + fmtMs(p.end_to_end_ms) + " · answer v" + p.answer_version +
+        " · " + (p.retrieval_events || []).length + " retrieval(s)"
+      : "answer v" + p.answer_version + " reformatted · 0 retrievals", "good");
+    fetchMetrics(false);
+  } else if (type === "reset_ack") {
+    logEvent("session", "reset acknowledged by server");
+  } else if (type === "error") {
+    els.chipReason.textContent = "error · " + (p.message || p.code || "unknown");
+    logEvent("error", (p.code || "error") + " — " + (p.message || ""), "hot");
+  } else {
+    logEvent(type || "event", "received");
+  }
+}
+
+/* ---------- streaming input ---------- */
+function splitChunks(text) {
+  var words = text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  var count = Math.max(3, Math.min(5, Math.round(words.length / 6)));
+  count = Math.min(count, words.length);
+  var chunks = [], per = Math.ceil(words.length / count);
+  for (var i = 0; i < words.length; i += per) chunks.push(words.slice(i, i + per).join(" "));
+  return chunks;
+}
+function sendChunk(text, isFinal, late) {
+  state.chunkSeq += 1;
+  var t = Math.round(state.clockS * 10) / 10;
+  state.clockS += late ? 5 : 0.8;
+  state.ws.send(JSON.stringify({
+    type: "chunk", text: text,
+    chunk_id: (late ? "late-" : "c") + state.chunkSeq,
+    t_start_s: t, is_final: !!isFinal
+  }));
+  if (isFinal) { state.finalSent = true; state.answerAfterFinal = false; }
+  spawnPulse(!!late);
+  refreshBadges();
+}
+function paintEcho() {
+  Array.prototype.forEach.call(els.echo.children, function (chip, i) {
+    chip.className = "chunk" + (i < state.queueIdx ? " sent" : i === state.queueIdx ? " next" : "");
+  });
+}
+function sendNext() {
+  if (!state.streaming || state.paused) return;
+  if (state.queueIdx >= state.queue.length) { finishStream(); return; }
+  var i = state.queueIdx;
+  var isFinal = i === state.queue.length - 1;
+  sendChunk(state.queue[i], isFinal, false);
+  state.queueIdx += 1;
+  paintEcho();
+  logEvent("chunk sent", (i + 1) + "/" + state.queue.length + (isFinal ? " · final" : "") +
+    " — “" + state.queue[i] + "”");
+  if (state.queueIdx >= state.queue.length) { finishStream(); return; }
+  var pace = parseFloat(els.speed.value) || 1;
+  state.streamTimer = setTimeout(sendNext, 950 / pace);
+}
+function finishStream() {
+  state.streaming = false; state.paused = false;
+  document.body.classList.remove("streaming");
+  els.streamBtn.textContent = "Stream again ▸";
+  els.pauseBtn.textContent = "Pause";
+  refreshControls(); refreshBadges();
+}
+els.streamBtn.addEventListener("click", function () {
+  var text = els.question.value.trim();
+  if (!text) { els.question.focus(); return; }
+  if (!state.wsOpen) { logEvent("stream", "cannot stream — socket is offline", "hot"); return; }
+  var reformat = /\b(repeat|reformat|bullet|shorter|summar|say that again)\b/i.test(text);
+  if (state.answerVersion > 0 && !reformat) {
+    state.ws.send(JSON.stringify({ type: "reset" }));
+    logEvent("session", "new question — server session reset first (late details patch instead)");
+  }
+  if (reformat && state.answerVersion > 0) {
+    /* suppression demo: keep the evidence cards and answer on show */
+    els.echo.replaceChildren(); els.echo.classList.remove("show");
+    state.finalSent = false; state.answerAfterFinal = false;
+    logEvent("session", "reformat request — keeping prior evidence; watch for NO_RETRIEVAL");
+  } else {
+    clearBench();
+  }
+  state.runStart = performance.now();
+  state.clockS = 0;
+  state.queue = splitChunks(text);
+  state.queueIdx = 0; state.paused = false; state.streaming = true;
+  state.queue.forEach(function (c) { els.echo.appendChild(h("span", "chunk", c)); });
+  els.echo.classList.add("show");
+  document.body.classList.add("streaming");
+  els.streamBtn.textContent = "Streaming…";
+  els.pauseBtn.textContent = "Pause";
+  refreshControls(); refreshBadges(); paintEcho();
+  logEvent("stream", "question split into " + state.queue.length + " chunks");
+  sendNext();
+});
+els.pauseBtn.addEventListener("click", function () {
+  if (!state.streaming) return;
+  state.paused = !state.paused;
+  els.pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+  if (state.paused) {
+    clearTimeout(state.streamTimer);
+    logEvent("stream", "paused at chunk " + state.queueIdx + "/" + state.queue.length);
+  } else {
+    logEvent("stream", "resumed");
+    state.streamTimer = setTimeout(sendNext, 350);
+  }
+});
+els.lateBtn.addEventListener("click", function () {
+  var text = els.lateInput.value.trim();
+  if (!text) { els.lateInput.focus(); return; }
+  if (!state.wsOpen) { logEvent("late detail", "cannot send — socket is offline", "hot"); return; }
+  if (state.runStart === null) state.runStart = performance.now();
+  state.lateBeam = true;
+  state.clockS += 4;
+  drawScene(false);
+  sendChunk(text, true, true);
+  logEvent("late detail", "“" + text + "” — re-entering along the violet beam", "violet");
+  if (state.answerVersion === 0) {
+    els.chipReason.textContent = "no prior answer in this session — treated as a fresh question";
+  }
+});
+
+var SAMPLES = {
+  pune: "I need to plan a customer workshop in Pune for 30 people, and I need the cancellation policy and the catering options.",
+  trip: "What is the reimbursement policy for my business trip?",
+  repeat: "Please repeat your last answer in two bullet points."
+};
+document.querySelectorAll("[data-sample]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    els.question.value = SAMPLES[btn.dataset.sample] || "";
+    if (btn.dataset.sample === "repeat" && state.answerVersion === 0) {
+      els.chipReason.textContent = "suppression needs a prior answer — stream S·1 or S·2 first, then this";
+    }
+    els.question.focus();
+  });
+});
+
+/* ---------- scenario replay ---------- */
+var SCENARIO_META = {
+  scenario_01_workshop_pune: ["Workshop in Pune", "Three chunks, two intents — retrieval starts before the final chunk lands."],
+  scenario_02_late_detail_trip: ["Late-detail trip", "Answer first, then “international, booked after travel” patches it to v2."],
+  scenario_03_suppression: ["Suppression repeat", "A reformat request that must not trigger fresh retrieval."]
+};
+var FALLBACK_SCENARIOS = Object.keys(SCENARIO_META);
+function renderScenarios(names) {
+  els.scenarioBtns.replaceChildren();
+  names.forEach(function (name, i) {
+    var meta = SCENARIO_META[name] || [humanize(name.replace(/^scenario_\d+_/, "")), name];
+    var btn = h("button"); btn.type = "button"; btn.dataset.scenario = name;
+    btn.appendChild(h("span", "sc-idx", "R·" + (i + 1)));
+    var mid = h("span");
+    mid.appendChild(h("span", "sc-name", meta[0]));
+    mid.appendChild(h("span", "sc-desc", meta[1]));
+    btn.appendChild(mid);
+    btn.appendChild(h("span", "sc-run", "run ▸"));
+    btn.addEventListener("click", function () { runReplay(name); });
+    els.scenarioBtns.appendChild(btn);
+  });
+}
+function fetchScenarios() {
+  fetchJSON("/scenarios", null, 4000).then(function (data) {
+    var names = (data && data.scenarios) || [];
+    if (names.length) { renderScenarios(names); scenariosLoaded = true; }
+  }, function () { /* fallback buttons already rendered */ });
+}
+function runReplay(name) {
+  var buttons = els.scenarioBtns.querySelectorAll("button");
+  buttons.forEach(function (b) { b.disabled = true; });
+  els.replayStatus.className = "status-line";
+  els.replayStatus.textContent = "replaying " + name + " …";
+  clearBench();
+  state.runStart = performance.now();
+  logEvent("replay", "POST /replay · " + name + " · speed 10×");
+  fetchJSON("/replay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scenario_name: name, speed_multiplier: 10, session_id: newSessionId() })
+  }, 30000).then(function (data) {
+    var tr = data.turn_record || {};
+    (tr.sub_queries || []).forEach(function (q, i) {
+      var rec = upsertCard("SQ · " + String(i + 1).padStart(2, "0"), q);
+      rec.status = "replay evidence";
+    });
+    (tr.retrieval_events || []).forEach(function (ev) {
+      state.cards.forEach(function (rec) {
+        if (rec.text === ev.query) {
+          rec.status = ev.n_hits + " hits · " + fmtMs(ev.latency_ms) + (ev.cache_hit ? " · cache hit" : "");
+        }
+      });
+    });
+    if (tr.answer_diff || name.indexOf("late_detail") !== -1) state.lateBeam = true;
+    renderAnswer(tr.answer_version, tr.answer, tr.citations, tr.uncertainty,
+      "replay · " + fmtMs(data.duration_ms) + " wall · e2e " + fmtMs(tr.end_to_end_ms));
+    renderCards(true);
+    if (tr.answer_diff) renderDiff(tr.answer_diff);
+    var nTel = (data.telemetry_events || []).length;
+    els.replayStatus.textContent = name + " · duration " + fmtMs(data.duration_ms) +
+      " · " + nTel + " telemetry events · answer v" + tr.answer_version +
+      " · " + (tr.citations || []).length + " citations — rendered in the bench above.";
+    logEvent("replay", "done · duration " + fmtMs(data.duration_ms) + " · " + nTel +
+      " telemetry events · e2e " + fmtMs(tr.end_to_end_ms), "good");
+    fetchMetrics(false);
+  }, function (err) {
+    els.replayStatus.className = "status-line err";
+    els.replayStatus.textContent = "replay failed (" + err.message + ") — is the backend running? Nothing was rendered.";
+    logEvent("replay", "failed · " + err.message, "hot");
+  }).then(function () {
+    buttons.forEach(function (b) { b.disabled = false; });
   });
 }
 
-// ── Timeline ──────────────────────────────────────────────────────────────
-function addEvent(type, title, detail) {
-  eventCount++;
-  const tl = document.getElementById('timeline');
-  document.getElementById('timeline-count').textContent = `${eventCount} events`;
-
-  const icons = {
-    chunk: '📝', retrieve: '🔍', suppress: '⚡', answer: '✅', error: '❌', info: 'ℹ️'
-  };
-  const clsMap = {
-    chunk: 'event-chunk', retrieve: 'event-retrieve',
-    suppress: 'event-suppress', answer: 'event-answer',
-    error: 'event-error', info: 'event-info'
-  };
-  const now = new Date().toLocaleTimeString('en', { hour12: false });
-  const ev = document.createElement('div');
-  ev.className = 'timeline-event';
-  ev.innerHTML = `
-    <div class="event-icon ${clsMap[type]||'event-info'}">${icons[type]||'ℹ️'}</div>
-    <div class="event-body">
-      <div class="event-type">${escHtml(title)}</div>
-      <div class="event-detail">${escHtml(detail)}</div>
-    </div>
-    <div class="event-time">${now}</div>`;
-  tl.insertBefore(ev, tl.firstChild);
-  if (tl.children.length > 50) tl.removeChild(tl.lastChild);
+/* ---------- metrics ---------- */
+var METRIC_ROWS = [
+  ["total_turns", "total turns", function (v) { return v; }],
+  ["total_retrievals", "total retrievals", function (v) { return v; }],
+  ["suppressed_retrievals", "suppressed retrievals", function (v) { return v; }],
+  ["avg_ttft_ms", "avg time to first token", function (v) { return fmtMs(v); }],
+  ["avg_e2e_ms", "avg end-to-end", function (v) { return fmtMs(v); }],
+  ["avg_sub_queries", "avg sub-queries / turn", function (v) { return (Math.round(v * 100) / 100); }],
+  ["cache_hit_rate", "cache hit rate", function (v) { return Math.round(v * 100) + "%"; }],
+  ["g2_early_retrieval_rate", "early-retrieval rate", function (v) { return Math.round(v * 100) + "%"; }],
+  ["citation_violation_count", "citation violations", function (v) { return v; }]
+];
+function renderMetrics(data) {
+  els.metricsBody.replaceChildren();
+  METRIC_ROWS.forEach(function (row) {
+    var tr = h("tr");
+    tr.appendChild(h("td", "k", row[1]));
+    var v = data ? data[row[0]] : null;
+    tr.appendChild(h("td", "v", v === null || v === undefined ? "—" : row[2](v)));
+    els.metricsBody.appendChild(tr);
+  });
+  els.metricsEmpty.classList.toggle("show", !!data && !data.total_turns);
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────
-function setStatus(state, text) {
-  const dot = document.getElementById('ws-dot');
-  const label = document.getElementById('ws-status-text');
-  dot.className = `status-dot ${state === 'connected' ? 'connected' : state === 'error' ? 'error' : ''}`;
-  label.textContent = text;
+function fetchMetrics(manual) {
+  fetchJSON("/metrics", null, 5000).then(function (data) {
+    renderMetrics(data);
+    els.metricsStatus.className = "status-line";
+    els.metricsStatus.textContent = manual ? "refreshed · " + new Date().toLocaleTimeString("en-IN") : "";
+  }, function (err) {
+    els.metricsStatus.className = "status-line err";
+    els.metricsStatus.textContent = "metrics unavailable (" + err.message + ") — backend offline, counters unknown.";
+  });
 }
+$("metricsRefresh").addEventListener("click", function () { fetchMetrics(true); });
 
-async function refreshMetrics() {
-  try {
-    const r = await fetch(`${apiBase}/metrics`);
-    const d = await r.json();
-    document.getElementById('m-turns').textContent = d.total_turns || 0;
-    document.getElementById('m-retrievals').textContent = d.total_retrievals || 0;
-    document.getElementById('m-suppressed').textContent = d.suppressed_retrievals || 0;
-    document.getElementById('m-ttft').textContent = d.avg_ttft_ms > 0 ? `${d.avg_ttft_ms}` : '—';
-    document.getElementById('m-e2e').textContent = d.avg_e2e_ms > 0 ? `${d.avg_e2e_ms}` : '—';
-    document.getElementById('m-cache').textContent = d.cache_hit_rate > 0 ? `${(d.cache_hit_rate*100).toFixed(1)}%` : '—';
-  } catch (e) {}
-}
+/* ---------- reset ---------- */
+els.resetBtn.addEventListener("click", function () {
+  clearTimeout(state.streamTimer);
+  state.streaming = false; state.paused = false;
+  document.body.classList.remove("streaming");
+  els.streamBtn.textContent = "Stream ▸";
+  if (state.wsOpen) state.ws.send(JSON.stringify({ type: "reset" }));
+  fetchJSON("/session/" + encodeURIComponent(state.sessionId) + "/reset", { method: "POST" }, 5000)
+    .then(function () {}, function () {});
+  state.runStart = null; state.clockS = 0;
+  clearBench();
+  refreshControls();
+  logEvent("session", "reset — bench cleared, server session dropped");
+  document.getElementById("bench").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
+});
 
-async function resetSession() {
-  try {
-    await fetch(`${apiBase}/session/${sessionId}/reset`, { method: 'POST' });
-    resetUI();
-    addEvent('info', 'Reset', 'Session cleared');
-  } catch (e) {}
-}
+/* ---------- init ---------- */
+renderCards(false);
+renderMetrics(null);
+renderScenarios(FALLBACK_SCENARIOS);
+refreshControls();
+pollHealth();
+if (!BACKEND_NOT_CONFIGURED) connectWs();
+fetchScenarios();
+fetchMetrics(false);
+setInterval(pollHealth, 15000);
+})();
+</script>
 
-function resetUI() {
-  document.getElementById('timeline').innerHTML = '';
-  document.getElementById('sub-queries-panel').innerHTML = '';
-  document.getElementById('citations-panel').innerHTML = '';
-  // Clear answer cards but keep the answer-empty placeholder
-  clearAnswerCards();
-  const emptyEl = document.getElementById('answer-empty');
-  if (emptyEl) emptyEl.style.display = 'flex';
-  document.getElementById('answer-version-badge').style.display = 'none';
-  document.getElementById('answer-loading').style.display = 'none';
-  subQueries = {}; eventCount = 0;
-  document.getElementById('timeline-count').textContent = '0 events';
-  document.getElementById('sq-count').textContent = '0';
-}
+<script>
+"use strict";
+/* prism polish layer — presentation only, protocol untouched */
+(function () {
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function escHtml(text) {
-  if (!text) return '';
-  return String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
+  /* ticker: duplicate track for a seamless loop */
+  var track = document.getElementById("tickerTrack");
+  if (track) { var kids = Array.prototype.slice.call(track.childNodes); kids.forEach(function (n) { track.appendChild(n.cloneNode(true)); }); }
+
+  /* waveform: spectral tint across the hot segment */
+  var wave = document.getElementById("waveBars");
+  if (wave && wave.children.length) {
+    var cols = ["#D9481C", "#D9930D", "#0E7C7B", "#2B5EA7", "#6D4AC8"];
+    var n = wave.children.length;
+    for (var i = 0; i < n; i++) {
+      var bar = wave.children[i];
+      if (bar.classList.contains("hot")) {
+        bar.style.background = cols[Math.min(cols.length - 1, Math.floor(i / n * cols.length))];
+      }
+      bar.style.animationDelay = (i % 14) * 0.07 + "s";
+    }
+  }
+
+  /* scroll reveals with stagger */
+  var targets = document.querySelectorAll("section, .arch, .proof .cell, .step, .panel");
+  if (!reduced && "IntersectionObserver" in window) {
+    targets.forEach(function (el, idx) {
+      el.classList.add("reveal");
+      el.style.transitionDelay = (idx % 4) * 70 + "ms";
+    });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+    targets.forEach(function (el) { io.observe(el); });
+  }
+
+  /* counters landing on the qualified numbers */
+  var counters = document.querySelectorAll("[data-count]");
+  function runCounter(el) {
+    var end = parseInt(el.getAttribute("data-count"), 10) || 0;
+    if (reduced || end === 0) { el.textContent = String(end); return; }
+    var t0 = null, dur = 1100;
+    function frame(ts) {
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur);
+      el.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  if ("IntersectionObserver" in window) {
+    var cio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { runCounter(e.target); cio.unobserve(e.target); }
+      });
+    }, { threshold: 0.6 });
+    counters.forEach(function (el) { cio.observe(el); });
+  } else {
+    counters.forEach(runCounter);
+  }
+
+  /* sample chips: active state */
+  var samples = document.querySelectorAll("[data-sample]");
+  samples.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      samples.forEach(function (b) { b.classList.remove("active"); b.removeAttribute("aria-pressed"); });
+      btn.classList.add("active");
+      btn.setAttribute("aria-pressed", "true");
+    });
+  });
+
+  /* magnetic primary buttons (fine pointers only) */
+  if (!reduced && window.matchMedia("(pointer: fine)").matches) {
+    document.querySelectorAll(".btn").forEach(function (btn) {
+      btn.addEventListener("pointermove", function (ev) {
+        if (btn.disabled) return;
+        var r = btn.getBoundingClientRect();
+        var dx = (ev.clientX - r.left - r.width / 2) / r.width;
+        var dy = (ev.clientY - r.top - r.height / 2) / r.height;
+        btn.style.transform = "translate(" + (dx * 5).toFixed(1) + "px," + (dy * 4).toFixed(1) + "px)";
+      });
+      btn.addEventListener("pointerleave", function () { btn.style.transform = ""; });
+    });
+  }
+})();
 </script>
 </body>
 </html>

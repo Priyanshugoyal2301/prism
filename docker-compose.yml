@@ -9,7 +9,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Mount corpus read-only (do not commit corpus files)
+      # Demo corpus is committed; mount lets you swap in your own corpus
       - ./data/corpus:/app/data/corpus:ro
       # Writable log volume only
       - rag-logs:/app/logs
