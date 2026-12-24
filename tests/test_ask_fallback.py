@@ -141,3 +141,84 @@ def test_homepage_injects_initial_health_and_header_readouts(client):
     assert f'{injected["index_chunks"]:,} chunks' in page
     assert f'v{injected["version"]}' in page
     assert ('rules-only' in page) or ('>LLM<' in page)
+
+
+def test_ask_late_patches_existing_answer_to_v2(client):
+    session_id = str(uuid.uuid4())
+    first = client.post("/ask", json={"question": QUESTION, "session_id": session_id})
+    assert first.status_code == 200, first.text
+    assert first.json()["answer_version"] == 1
+
+    late = client.post(
+        "/ask/late",
+        json={
+            "question": QUESTION,
+            "late_detail": "Actually make it 45 people and vegetarian catering only.",
+            "session_id": session_id,
+        },
+    )
+    assert late.status_code == 200, late.text
+    data = late.json()
+    assert data["previous_answer_version"] == 1
+    assert data["answer_version"] == 2
+    assert data["is_refinement"] is True
+    assert data["answer_diff"]["version_from"] == 1
+    assert data["answer_diff"]["version_to"] == 2
+    assert data["answer_diff"]["ops"]
+    assert data["citations"] and all(c.startswith(("Doc_", "KB_")) for c in data["citations"])
+    assert data["claims"] and data["sub_queries"]
+
+
+def test_ask_late_without_prior_answer_runs_question_then_patches(client):
+    """Button must not dead-end before any Stream: question + late detail
+    in one call still yields a v1 -> v2 patch (international trip)."""
+    response = client.post(
+        "/ask/late",
+        json={
+            "question": "What is the reimbursement policy for my business trip?",
+            "late_detail": (
+                "Actually, the trip was international and the booking "
+                "was made after travel."
+            ),
+            "session_id": str(uuid.uuid4()),
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["previous_answer_version"] == 1
+    assert data["answer_version"] == 2
+    assert data["answer_diff"] is not None
+    assert "international" in data["answer"].lower()
+    assert any(c.startswith("Doc_05") for c in data["citations"])
+
+
+def test_ask_late_without_question_or_prior_answer_is_clear_400(client):
+    response = client.post(
+        "/ask/late",
+        json={"late_detail": "actually international", "session_id": str(uuid.uuid4())},
+    )
+    assert response.status_code == 400, response.text
+    assert "stream a question first" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"late_detail": ""},
+        {"late_detail": "   "},
+        {"late_detail": "x" * 2001},
+        {"late_detail": "ok", "session_id": "not-a-uuid"},
+        {"question": QUESTION},
+    ],
+)
+def test_ask_late_validation_rejects_bad_input(client, payload):
+    response = client.post("/ask/late", json=payload)
+    assert response.status_code == 422, response.text
+
+
+def test_frontend_late_detail_not_gated_on_websocket(client):
+    page = client.get("/").text
+    assert "els.lateBtn.disabled = !state.wsOpen" not in page
+    assert "els.lateInput.disabled = false" in page
+    assert "/ask/late" in page
+    assert "cannot send — socket is offline" not in page

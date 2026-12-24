@@ -360,6 +360,47 @@ class AskRequest(BaseModel):
         return v
 
 
+class AskLateRequest(BaseModel):
+    """Late detail for the HTTP fallback transport.
+
+    ``question`` is the original question; it is only required when the
+    named session has no answer yet (e.g. the page was reloaded, or the
+    owner sends a late detail before streaming).  In that case the server
+    runs the question first, then patches it with ``late_detail``, so the
+    response is still a v1 -> v2 patch rather than a dead end.
+    """
+
+    late_detail: str = Field(..., min_length=1, max_length=2000)
+    question: Optional[str] = Field(default=None, max_length=2000)
+    session_id: Optional[str] = None
+
+    @field_validator("late_detail")
+    @classmethod
+    def late_detail_not_blank(cls, v: str) -> str:
+        detail = v.strip()
+        if not detail:
+            raise ValueError("late_detail must not be blank")
+        return detail
+
+    @field_validator("question")
+    @classmethod
+    def question_trimmed(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        return v.strip() or None
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        try:
+            uuid.UUID(v)
+        except ValueError:
+            raise ValueError("session_id must be a valid UUID4")
+        return v
+
+
 class AskSubQuery(BaseModel):
     id: str
     text: str
@@ -370,6 +411,9 @@ class AskResponse(BaseModel):
 
     session_id: str
     question: str
+    late_detail: Optional[str] = None
+    previous_answer_version: Optional[int] = None
+    is_refinement: bool = False
     transport: str = "http_fallback"
     controller: dict[str, Any] = Field(default_factory=dict)
     sub_queries: list[AskSubQuery] = Field(default_factory=list)

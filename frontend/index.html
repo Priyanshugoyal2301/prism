@@ -603,8 +603,10 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         <div class="field">
           <label for="lateInput">Late detail <span class="hint">— arrives after the answer</span></label>
           <input type="text" id="lateInput" value="Actually, the trip was international and the booking was made after travel.">
-          <p class="late-note">Sent as one final chunk. It re-enters along the <b>dashed violet beam</b>;
-            only the claims it touches are re-retrieved and patched to v2. Pair it with sample S·2.</p>
+          <p class="late-note">Type a change after the answer — e.g. “actually 45 people, vegetarian only”.
+            It re-enters along the <b>dashed violet beam</b>; only the claims it touches are
+            re-retrieved and patched to v2. Works over WebSocket, or HTTP if the socket is blocked.
+            No answer yet? It runs the question above first, then patches it.</p>
         </div>
         <div class="controls">
           <button type="button" class="btn violet" id="lateBtn">Send late detail</button>
@@ -821,6 +823,7 @@ var state = {
   ws: null, wsOpen: false, reconnectMs: 1000, reconnectTimer: null,
   online: !!INITIAL_HEALTH, rulesOnly: INITIAL_HEALTH ? !!INITIAL_HEALTH.rules_only_mode : null,
   healthFetchSucceeded: false, connectingForStream: false, asking: false,
+  lateAsking: false, lastQuestion: "",
   lastTransport: INITIAL_HEALTH ? "injected" : "unknown",
   cards: new Map(),           // sub_query_id -> card record
   colorSeq: 0,
@@ -1289,13 +1292,19 @@ function refreshControls() {
      briefly, then falls back to POST /ask. */
   els.streamBtn.disabled = !hasQuestion || state.streaming ||
     state.connectingForStream || state.asking;
-  els.lateBtn.disabled = !state.wsOpen || state.streaming || state.asking;
+  /* Late detail is never gated on the socket: the input always accepts
+     typing, and the button falls back to POST /ask/late when WS is down.
+     It only needs some text to send. */
+  els.lateInput.disabled = false;
+  els.lateBtn.disabled = !(els.lateInput && els.lateInput.value.trim()) ||
+    state.streaming || state.asking || state.lateAsking;
   els.pauseBtn.disabled = !state.streaming || voiceActive;
   /* mic stays clickable while the backend wakes so it can explain itself;
      it is only hard-disabled when the browser has no SpeechRecognition */
   els.micBtn.disabled = !SpeechCtor || (state.streaming && !voiceActive);
 }
 if (els.question) els.question.addEventListener("input", refreshControls);
+if (els.lateInput) els.lateInput.addEventListener("input", refreshControls);
 
 /* ---------- health ---------- */
 var scenariosLoaded = false;
@@ -1585,6 +1594,7 @@ function finishStream() {
    suppression handling, bench clear, clocks. Voice passes "" (the
    question is not known yet), so it always starts a fresh run. */
 function beginRun(text) {
+  if (text) state.lastQuestion = text;
   cancelSpeech();
   var reformat = !!text && /\b(repeat|reformat|bullet|shorter|summar|say that again)\b/i.test(text);
   if (state.answerVersion > 0 && !reformat && state.wsOpen && state.ws) {
@@ -1624,7 +1634,7 @@ function renderAskResponse(data) {
   }
   handleWs("decomposition", {
     sub_queries: data.sub_queries || [],
-    is_refinement: false
+    is_refinement: !!data.is_refinement
   });
   state.finalSent = true; state.answerAfterFinal = false;
   handleWs("answer_complete", {
@@ -1644,7 +1654,10 @@ function renderAskResponse(data) {
     uncertainty: data.uncertainty || "",
     end_to_end_ms: data.end_to_end_ms || tr.end_to_end_ms || data.duration_ms
   });
-  els.answerMeta.textContent = "HTTP fallback · " + fmtMs(data.duration_ms) +
+  els.answerMeta.textContent = (data.late_detail
+      ? "HTTP late-detail patch · v" + (data.previous_answer_version || 1) +
+        " → v" + data.answer_version + " · "
+      : "HTTP fallback · ") + fmtMs(data.duration_ms) +
     " wall · e2e " + fmtMs(data.end_to_end_ms) + " · " +
     (data.claims || []).length + " claims · " +
     (data.citations || []).length + " citations";
@@ -1737,10 +1750,55 @@ els.pauseBtn.addEventListener("click", function () {
     state.streamTimer = setTimeout(sendNext, 350);
   }
 });
+function runHttpLate(text, reason) {
+  if (state.lateAsking) return;
+  var question = state.lastQuestion || els.question.value.trim();
+  if (state.answerVersion === 0 && !question) {
+    els.chipReason.textContent = "stream a question first — then send the late detail";
+    logEvent("late detail", "no prior answer and no question in the box — stream S·1 or S·2 first", "hot");
+    els.question.focus();
+    return;
+  }
+  state.lateAsking = true;
+  state.lastTransport = "http_fallback";
+  if (state.runStart === null) state.runStart = performance.now();
+  state.lateBeam = true;
+  drawScene(false);
+  els.lateBtn.textContent = "Patching via HTTP…";
+  setController("RETRIEVE", "late_constraint");
+  els.chipReason.textContent = reason + " — POST /ask/late patching the answer";
+  refreshControls(); refreshBadges();
+  logEvent("late detail", "“" + text + "” — " + reason + ", POST /ask/late", "violet");
+  fetchJSON("/ask/late", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question: question || null, late_detail: text, session_id: state.sessionId
+    })
+  }, 60000, true).then(function (data) {
+    state.lateAsking = false;
+    state.online = true;
+    if (question) state.lastQuestion = question;
+    renderAskResponse(data);
+    els.lateBtn.textContent = "Send late detail";
+    logEvent("late detail", "patched v" + (data.previous_answer_version || 1) +
+      " → v" + data.answer_version + " via HTTP · " +
+      (data.citations || []).length + " citations · " + fmtMs(data.duration_ms), "good");
+    refreshControls(); refreshBadges();
+  }, function (err) {
+    state.lateAsking = false;
+    var message = err && err.message ? err.message : String(err);
+    els.lateBtn.textContent = "Retry late detail";
+    els.chipReason.textContent = "late-detail error · " + message;
+    logEvent("late detail", "POST /ask/late failed · " + message + " — retry is enabled", "hot");
+    refreshControls(); refreshBadges();
+  });
+}
 els.lateBtn.addEventListener("click", function () {
   var text = els.lateInput.value.trim();
   if (!text) { els.lateInput.focus(); return; }
-  if (!state.wsOpen) { logEvent("late detail", "cannot send — socket is offline", "hot"); return; }
+  if (state.streaming || state.asking || state.lateAsking) return;
+  if (!state.wsOpen) { runHttpLate(text, "socket offline"); return; }
   if (state.runStart === null) state.runStart = performance.now();
   state.lateBeam = true;
   state.clockS += 4;
@@ -1750,6 +1808,9 @@ els.lateBtn.addEventListener("click", function () {
   if (state.answerVersion === 0) {
     els.chipReason.textContent = "no prior answer in this session — treated as a fresh question";
   }
+});
+els.lateInput.addEventListener("keydown", function (ev) {
+  if (ev.key === "Enter") { ev.preventDefault(); els.lateBtn.click(); }
 });
 
 var SAMPLES = {
