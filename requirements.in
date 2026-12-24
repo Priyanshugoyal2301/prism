@@ -29,7 +29,9 @@ typing-extensions>=4.11.0
 # pip-audit
 # gitleaks (external binary, not pip)
 
-# Optional persistent vector store (only when DATABASE_URL is set)
-# psycopg[binary]>=3.2
+# Production extras (requirements-prod.txt): pgvector, Redis, gunicorn
+# psycopg[binary,pool]>=3.2
+# redis>=5.0
+# gunicorn>=22.0
 # Optional PDF ingest
 # pypdf>=5.0

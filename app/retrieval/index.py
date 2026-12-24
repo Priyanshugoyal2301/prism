@@ -309,6 +309,32 @@ class IndexManager:
         self._chunk_map: dict[str, Chunk] = {}
         self._loaded = False
         self._build_time_s: float = 0.0
+        self._backend = "in-memory"
+
+    @property
+    def backend(self) -> str:
+        return self._backend
+
+    def _warmup(self) -> None:
+        """Run configured warmup queries so model/index pages are hot
+        before the first user query (cold-start latency)."""
+        cfg = get_settings()
+        queries = [q.strip() for q in cfg.warmup_queries.split(",") if q.strip()]
+        if not queries or not self._chunks:
+            return
+        t0 = time.perf_counter()
+        for q in queries:
+            try:
+                self._bm25.query(q, top_k=5)
+            except Exception:
+                pass
+            try:
+                if getattr(self._dense, "available", False):
+                    self._dense.query(q, top_k=5)
+            except Exception:
+                pass
+        print(f"[IndexManager] Warmup: {len(queries)} queries in "
+              f"{(time.perf_counter()-t0)*1000:.0f}ms")
 
     def build(self, corpus_path: str) -> None:
         """Load corpus, chunk, and build all indices. Call once at startup."""
@@ -338,6 +364,19 @@ class IndexManager:
 
         self._dense = DenseIndex()
         self._dense.build(self._chunks)
+        # Production backend: DATABASE_URL set -> dense leg is pgvector
+        # (embeddings live in Postgres, shared across replicas); BM25
+        # stays in-process. Falls back to FAISS/BM25 if DB unreachable
+        # at query time (PgVectorDenseIndex degrades to no dense hits).
+        self._backend = "in-memory"
+        if cfg.database_url.strip():
+            from app.retrieval.pgvector import PgVectorDenseIndex, get_pgvector_store
+            store = get_pgvector_store()
+            if store is not None:
+                self._dense = PgVectorDenseIndex(store, collection="default")
+                self._backend = "pgvector"
+                print("[IndexManager] Dense backend: pgvector (DATABASE_URL set)")
+        self._warmup()
 
         self._build_time_s = time.perf_counter() - t0
         self._loaded = bool(self._chunks)

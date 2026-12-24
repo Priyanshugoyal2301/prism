@@ -251,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--chunk-words", type=int, default=300)
     ap.add_argument("--overlap-words", type=int, default=40)
     ap.add_argument("--collection", default=None, help="Write as named collection data/collections/<name>.json")
+    ap.add_argument("--to-db", action="store_true",
+                    help="Also upsert chunks+embeddings into pgvector (DATABASE_URL)")
     args = ap.parse_args(argv)
     if not (50 <= args.chunk_words <= 2000) or args.overlap_words < 0:
         ap.error("--chunk-words must be 50-2000 and --overlap-words >= 0")
@@ -267,6 +269,15 @@ def main(argv: list[str] | None = None) -> int:
     out = Path("data/collections") / f"{args.collection}.json" if args.collection else Path(args.out)
     if args.collection and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.collection):
         ap.error("--collection must be 1-64 chars: letters, digits, - or _")
+    if args.to_db:
+        from app.retrieval.pgvector import ingest_to_db
+        try:
+            n = ingest_to_db(docs, collection=args.collection or "default")
+        except Exception as e:
+            print(f"error: pgvector ingest failed: {e}", file=sys.stderr)
+            return 1
+        print(f"Upserted {n} chunks into pgvector collection "
+              f"'{args.collection or 'default'}'")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(docs, ensure_ascii=False, indent=1), encoding="utf-8")
     chunks = sum(len(d["sections"]) for d in docs)

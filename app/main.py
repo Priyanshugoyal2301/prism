@@ -19,7 +19,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -46,7 +46,7 @@ from app.schemas import (
     ReplayResponse,
     UploadRequest,
 )
-from app.security import SecurityMiddleware, presented_token
+from app.security import SecurityMiddleware, admin_ok, presented_token
 from app.synthesis.session import get_session_store
 from app.telemetry import get_telemetry
 
@@ -58,6 +58,8 @@ from app.telemetry import get_telemetry
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cfg = get_settings()
+    from app.observability import configure_logging, log_event
+    configure_logging()
     index = get_index_manager()
 
     print(f"[Startup] Streaming Live RAG v{cfg.app_version}")
@@ -87,17 +89,36 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[Startup] WARNING loading collections: {e}")
     if cfg.database_url.strip():
-        print("[Startup] DATABASE_URL set: pgvector store configured "
-              "(see docs/deployment.md; in-memory index still serves BM25).")
+        try:
+            from app.retrieval.pgvector import get_pgvector_store
+            store = get_pgvector_store()
+            if store is not None:
+                store.init_schema()
+                log_event("pgvector_ready",
+                          f"pgvector backend, {store.count()} chunks in default collection")
+        except Exception as e:
+            # Degrade to BM25/FAISS rather than crash-looping the deploy.
+            log_event("pgvector_unavailable",
+                      f"DATABASE_URL set but pgvector unreachable: {e}")
 
     # Ensure log directory exists
     Path("logs").mkdir(exist_ok=True)
 
+    log_event("startup_complete", "prism ready")
     yield  # Application runs here
 
-    print("[Shutdown] Closing telemetry writer...")
+    # Graceful shutdown: uvicorn stops accepting, drains in-flight
+    # requests (timeout_graceful_shutdown), then lifespan teardown runs.
+    log_event("shutdown_start", "draining, closing writers and pools")
     get_telemetry().close()
-    print("[Shutdown] Done.")
+    try:
+        from app.retrieval.pgvector import get_pgvector_store
+        store = get_pgvector_store()
+        if store is not None:
+            store.close()
+    except Exception:
+        pass
+    log_event("shutdown_complete", "bye")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -135,17 +156,38 @@ def create_app() -> FastAPI:
 
     def current_health() -> HealthResponse:
         index = get_index_manager()
+        from app.cache import QueryCache
+        dense = getattr(index, "_dense", None)
         return HealthResponse(
             status="ok",
             rules_only_mode=cfg.rules_only_mode,
             corpus_loaded=index.is_loaded,
             index_chunks=len(index.chunks),
             version=cfg.app_version,
+            storage_backend=getattr(index, "backend", cfg.storage_backend),
+            session_backend=get_session_store().backend_name,
+            cache_backend="redis" if cfg.redis_url.strip() else "memory",
+            dense_available=bool(getattr(dense, "available", False)),
         )
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
     async def health() -> HealthResponse:
         return current_health()
+
+    @app.get("/ready", tags=["System"])
+    async def ready():
+        """Readiness: corpus loaded and (if configured) pgvector pingable.
+        Liveness is /health; orchestrators should gate traffic on /ready."""
+        index = get_index_manager()
+        checks = {"corpus": index.is_loaded}
+        if cfg.database_url.strip():
+            from app.retrieval.pgvector import get_pgvector_store
+            store = get_pgvector_store()
+            checks["pgvector"] = bool(store and store.ping())
+        ok = all(checks.values())
+        return PlainTextResponse(
+            json.dumps({"ready": ok, "checks": checks}),
+            status_code=200 if ok else 503, media_type="application/json")
 
     # ── HTTP one-turn fallback ────────────────────────────────────────────
     # Used by the bench only if the WebSocket cannot open; same pipeline,
@@ -372,7 +414,18 @@ def create_app() -> FastAPI:
 
     # ── Metrics ───────────────────────────────────────────────────────────
 
-    @app.get("/metrics", response_model=MetricsResponse, tags=["Observability"])
+    @app.get("/metrics", tags=["Observability"])
+    async def metrics_prometheus():
+        from app.observability import get_metrics
+        m = get_metrics()
+        agg = get_telemetry().get_aggregates()
+        m.set_gauge("prism_index_chunks", len(get_index_manager().chunks))
+        m.set_gauge("prism_active_sessions", get_session_store().active_count)
+        m.set_gauge("prism_cache_hit_rate", agg["cache_hit_rate"])
+        return PlainTextResponse(m.render_prometheus(),
+                                 media_type="text/plain; version=0.0.4")
+
+    @app.get("/metrics.json", response_model=MetricsResponse, tags=["Observability"])
     async def metrics():
         agg = get_telemetry().get_aggregates()
         return MetricsResponse(
@@ -385,6 +438,47 @@ def create_app() -> FastAPI:
             cache_hit_rate=round(agg["cache_hit_rate"], 3),
             citation_violation_count=agg["citation_violation_count"],
         )
+
+    # ── Admin (API keys + audit) ──────────────────────────────────────────
+    def _require_admin(http_request: Request) -> None:
+        if not admin_ok(http_request.headers, http_request.query_params):
+            raise HTTPException(403, "Admin token or admin-scoped API key required.")
+
+    @app.post("/admin/api-keys", tags=["Admin"])
+    async def create_api_key(payload: dict, http_request: Request):
+        _require_admin(http_request)
+        from app.apikeys import get_api_key_store
+        try:
+            key, plaintext = get_api_key_store().create(
+                name=str(payload.get("name", "unnamed")),
+                scopes=payload.get("scopes") or ["query"],
+                collections=payload.get("collections") or [],
+                ttl_days=payload.get("ttl_days"))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"id": key.id, "key": plaintext, **key.public(),
+                "note": "Key shown once; only its hash is stored."}
+
+    @app.get("/admin/api-keys", tags=["Admin"])
+    async def list_api_keys(http_request: Request):
+        _require_admin(http_request)
+        from app.apikeys import get_api_key_store
+        return {"keys": get_api_key_store().list()}
+
+    @app.delete("/admin/api-keys/{key_id}", tags=["Admin"])
+    async def revoke_api_key(key_id: str, http_request: Request):
+        _require_admin(http_request)
+        from app.apikeys import get_api_key_store
+        if not get_api_key_store().revoke(key_id):
+            raise HTTPException(404, "No such key.")
+        return {"status": "revoked", "id": key_id}
+
+    @app.get("/admin/audit", tags=["Admin"])
+    async def audit_tail(http_request: Request, limit: int = 100):
+        _require_admin(http_request)
+        from app.observability import get_audit_log
+        return {"enabled": get_audit_log().enabled,
+                "entries": get_audit_log().tail(max(1, min(limit, 1000)))}
 
     # ── Demo console ──────────────────────────────────────────────────────
 
@@ -509,9 +603,12 @@ if __name__ == "__main__":
     import os
 
     import uvicorn
+    cfg = get_settings()
     uvicorn.run(
         "app.main:app", host="0.0.0.0",
         port=int(os.environ.get("PORT", "8000")), reload=False,
+        workers=int(os.environ.get("WORKERS", cfg.workers)),
         proxy_headers=True, forwarded_allow_ips="*",
         ws_ping_interval=20, ws_ping_timeout=20,
+        timeout_graceful_shutdown=int(cfg.shutdown_timeout_s),
     )

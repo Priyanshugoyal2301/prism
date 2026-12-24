@@ -1,0 +1,236 @@
+# docker-compose.prod.yml — production-shaped single-host deployment.
+#
+#   cp .env.example .env   # then set the REQUIRED values below in .env
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# REQUIRED in .env (compose fails fast if unset/empty):
+#   POSTGRES_PASSWORD, REDIS_PASSWORD, APP_API_TOKEN
+#   Use long random values. Keep POSTGRES_PASSWORD / REDIS_PASSWORD to
+#   URL-safe characters ([A-Za-z0-9._~-]) — they are interpolated into
+#   DATABASE_URL / REDIS_URL without URL-encoding.
+# Optional: LLM_API_KEY (blank = rules-only), CORS_ORIGINS (your real
+# frontend origin), PRISM_BIND / PRISM_PORT, POSTGRES_DB / POSTGRES_USER.
+#
+# HONEST STATUS (see docs/production.md and docs/scaling.md):
+#   * Build the production image for pgvector/Redis/dense:
+#       docker compose -f docker-compose.prod.yml build \
+#         --build-arg REQUIREMENTS=requirements-prod.txt
+#     (compose build args below already pass this). Slim image =
+#     BM25-only, degrades gracefully without psycopg/redis clients.
+#   * DATABASE_URL routes dense retrieval through pgvector; REDIS_URL
+#     shares sessions + query cache across replicas. Both are
+#     fake-DB/unit tested, NOT load-tested live — stage first.
+#   * /health = liveness + backend report; /ready = corpus loaded and
+#     pgvector pingable. Healthcheck uses /ready.
+#
+# WORKERS: exactly 1 uvicorn worker per container. Sessions, collections
+# and the BM25 index live in process memory; a second worker would hold
+# a divergent copy and requests would land on whichever worker answered.
+# Scale with more app containers/replicas behind a sticky load balancer
+# (docs/scaling.md), not with --workers N.
+
+name: prism-prod
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REQUIREMENTS: requirements-prod.txt
+    image: prism:prod
+    container_name: prism-app
+    restart: unless-stopped
+    # One worker only — see header. --timeout-graceful-shutdown bounds how
+    # long uvicorn waits for in-flight HTTP/SSE/WebSocket work on SIGTERM;
+    # keep stop_grace_period (below) longer than it.
+    command:
+      - sh
+      - -c
+      - >-
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+        --workers 1 --proxy-headers --forwarded-allow-ips=*
+        --ws-ping-interval 20 --ws-ping-timeout 20
+        --timeout-graceful-shutdown 25
+    ports:
+      # Bound to loopback by default: terminate TLS in a reverse proxy
+      # (Caddy/nginx/Traefik) on the host and forward to 127.0.0.1:8000.
+      # Set PRISM_BIND=0.0.0.0 only if something else firewalls the port.
+      - "${PRISM_BIND:-127.0.0.1}:${PRISM_PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      AUTH_MODE: token
+      APP_API_TOKEN: "${APP_API_TOKEN:?set APP_API_TOKEN in .env (long random value)}"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-prism}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-prism}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0"
+      CORPUS_PATH: /app/data/corpus
+      COLLECTIONS_DIR: /app/data/collections
+      TELEMETRY_LOG_PATH: /app/logs/telemetry.jsonl
+      LLM_PROVIDER: "${LLM_PROVIDER:-openai}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-https://api.openai.com/v1}"
+      LLM_CONTROLLER_MODEL: "${LLM_CONTROLLER_MODEL:-gpt-4o-mini}"
+      LLM_SYNTHESIZER_MODEL: "${LLM_SYNTHESIZER_MODEL:-gpt-4o}"
+      # Must list your real frontend origin(s); never "*" in production.
+      CORS_ORIGINS: "${CORS_ORIGINS:?set CORS_ORIGINS in .env to your frontend origin}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      LOG_TEXT: "false"
+      DEBUG_ADMIN: "false"
+    volumes:
+      # Corpus baked into the image is the demo corpus. To serve your own,
+      # ingest first (python -m app.ingest my_docs/) and uncomment:
+      # - ./data/corpus:/app/data/corpus:ro
+      - prism-logs:/app/logs
+      - prism-collections:/app/data/collections
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # /health is the only health endpoint the app implements today;
+      # it reports corpus_loaded / index_chunks in the body, but a 200
+      # alone does not prove the corpus loaded — check the body.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/.index_cache:size=256m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    deploy:
+      resources:
+        limits:
+          # Slim BM25 image. A dense (FAISS + embedding model) image
+          # needs >= 2 GiB; raise this before switching requirements.
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks: [prism-net]
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: prism-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-prism}"
+      POSTGRES_USER: "${POSTGRES_USER:-prism}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      # Keep the data dir in a subdirectory of the volume so initdb does
+      # not trip over volume-root files (e.g. lost+found).
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # No published port: reachable only on the compose network. For a
+    # one-off psql session use:
+    #   docker compose -f docker-compose.prod.yml exec postgres \
+    #     psql -U prism -d prism
+    volumes:
+      - prism-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # read_only is deliberately NOT set: the postgres entrypoint chowns
+    # and writes outside PGDATA on first init. cap_drop ALL plus only
+    # the capabilities the entrypoint needs to drop to the postgres user.
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks: [prism-net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: prism-redis
+    restart: unless-stopped
+    # AOF persistence so sessions/rate-limit state (once the app uses
+    # Redis) survive restarts. Password comes from the environment;
+    # note it is visible in the container's process list, acceptable on
+    # a single host you control — use a mounted config/ACL file or a
+    # managed Redis if that is not acceptable.
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --appendonly yes --appendfsync everysec
+        --save 3600 1 --save 300 100 --save 60 10000
+        --maxmemory 384mb --maxmemory-policy noeviction
+        --requirepass "$$REDIS_PASSWORD"
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"
+    # No published port: compose network only.
+    volumes:
+      - prism-redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+        reservations:
+          cpus: "0.1"
+          memory: 128M
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks: [prism-net]
+
+volumes:
+  prism-logs:
+    driver: local
+  prism-collections:
+    driver: local
+  prism-postgres-data:
+    driver: local
+  prism-redis-data:
+    driver: local
+
+networks:
+  prism-net:
+    driver: bridge

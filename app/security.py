@@ -21,7 +21,7 @@ from starlette.responses import JSONResponse
 
 from app.config import get_settings
 
-PUBLIC_PATHS = {"/", "/health"}
+PUBLIC_PATHS = {"/", "/health", "/ready", "/metrics"}
 # Routes that run the pipeline (compute / LLM spend) get rate limited.
 RATE_LIMITED_PREFIXES = ("/ask", "/replay", "/session", "/upload", "/collections")
 
@@ -65,15 +65,51 @@ def presented_token(headers, query_params) -> str:
     return (query_params.get("api_key") or "").strip()
 
 
+def presented_api_key(headers, query_params):
+    presented = presented_token(headers, query_params)
+    if presented.startswith("prism_"):
+        from app.apikeys import get_api_key_store
+        return get_api_key_store().verify(presented)
+    return None
+
+
 def token_ok(headers, query_params) -> bool:
     cfg = get_settings()
     if cfg.auth_mode != "token":
         return True
+    presented = presented_token(headers, query_params)
+    if presented.startswith("prism_"):
+        return presented_api_key(headers, query_params) is not None
     expected = cfg.app_api_token.strip()
     if not expected:
         return False  # fail closed: token mode without a token
-    presented = presented_token(headers, query_params)
     return bool(presented) and hmac.compare_digest(presented, expected)
+
+
+def scope_ok(headers, query_params, scope: str,
+             collection: str | None = None) -> bool:
+    """Legacy token / open mode = full access; API keys are scoped."""
+    cfg = get_settings()
+    if cfg.auth_mode != "token":
+        return True
+    presented = presented_token(headers, query_params)
+    if presented.startswith("prism_"):
+        key = presented_api_key(headers, query_params)
+        return bool(key and key.allows(scope, collection))
+    return token_ok(headers, query_params)
+
+
+def admin_ok(headers, query_params) -> bool:
+    cfg = get_settings()
+    presented = presented_token(headers, query_params)
+    if cfg.admin_token.strip() and presented and hmac.compare_digest(
+            presented, cfg.admin_token.strip()):
+        return True
+    if presented.startswith("prism_"):
+        key = presented_api_key(headers, query_params)
+        return bool(key and "admin" in key.scopes and not key.expired())
+    return bool(cfg.app_api_token.strip() and presented and hmac.compare_digest(
+        presented, cfg.app_api_token.strip()))
 
 
 def origin_ok(origin: str | None, host: str | None) -> bool:
@@ -138,17 +174,34 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         if path not in PUBLIC_PATHS:
             if not origin_ok(request.headers.get("origin"), request.headers.get("host")):
                 return self._deny(403, "Origin not allowed.")
-            if cfg.auth_mode == "token" and not cfg.app_api_token.strip():
+            if cfg.auth_mode == "token" and not cfg.app_api_token.strip() \
+                    and not presented_token(request.headers, request.query_params).startswith("prism_"):
                 return self._deny(503, "AUTH_MODE=token but APP_API_TOKEN is not set.")
             if not token_ok(request.headers, request.query_params):
                 return self._deny(401, "Missing or invalid API token.")
+            needed_scope = ("admin" if path.startswith("/admin")
+                            else "ingest" if path.startswith(("/upload", "/collections"))
+                            else "query")
+            if not scope_ok(request.headers, request.query_params, needed_scope):
+                return self._deny(403, f"API key lacks '{needed_scope}' scope.")
             if path.startswith(RATE_LIMITED_PREFIXES):
                 if not rate_limiter.allow(
                     client_key(request), cfg.rate_limit_requests_per_min
                 ):
                     return self._deny(429, "Rate limit exceeded. Slow down.")
 
+        import time as _time
+        _t0 = _time.perf_counter()
         response = await call_next(request)
+        try:
+            from app.observability import get_metrics
+            get_metrics().inc("prism_http_requests_total", method=request.method,
+                              path=path, status=str(response.status_code))
+            get_metrics().observe_ms(
+                "prism_http_latency_ms", (_time.perf_counter() - _t0) * 1000,
+                path=path)
+        except Exception:
+            pass
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response

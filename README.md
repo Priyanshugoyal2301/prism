@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="100 tests" src="https://img.shields.io/badge/tests-100%20passing-brightgreen">
+  <img alt="108 tests" src="https://img.shields.io/badge/tests-108%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -187,12 +187,32 @@ per-collection shared secrets via `COLLECTION_TOKENS=handbook:<token>`
 (the admin `APP_API_TOKEN` always works). This is shared-secret scoping,
 not user accounts — see [docs/security.md](docs/security.md).
 
-Past ~50k chunks or across instances, an optional **pgvector** store ships
-in-repo: set `DATABASE_URL`, apply `app/retrieval/pgvector_schema.sql`,
-`pip install 'psycopg[binary]'`. Unset, prism uses the in-memory index
-exactly as before. Honest status: adapter + schema + mocked tests are in
-the repo; it has not been load-tested against live Postgres in CI yet —
-stage it before trusting it. Details: [docs/deployment.md](docs/deployment.md).
+## Production deployment
+
+For a company/team deploy (Postgres + pgvector, Redis sessions, API keys):
+
+```bash
+cp .env.example .env   # set POSTGRES_PASSWORD, REDIS_PASSWORD, APP_API_TOKEN, CORS_ORIGINS
+docker compose -f docker-compose.prod.yml up -d --build
+python -m app.retrieval.pgvector init
+python -m app.ingest my_docs/ --collection handbook --to-db
+python -m app.apikeys create --name acme --collections handbook
+```
+
+What that gives you: dense retrieval routed through **pgvector** (HNSW
+kNN + Postgres full-text leg, pooled connections, collection-scoped
+SQL), **Redis-backed sessions + query cache** so replicas share state,
+per-collection **API keys** with scopes/expiry (hashed at rest),
+structured JSON logs, Prometheus `/metrics`, `/ready` vs `/health`,
+privacy-safe opt-in audit log, graceful shutdown, index warmup, and
+Kubernetes manifests in `k8s/`. Guides: [docs/production.md](docs/production.md),
+[docs/scaling.md](docs/scaling.md).
+
+Honest status: the production layer is code-complete and tested against
+fake DB/Redis layers (108 tests); it has **not** been load-tested
+against live Postgres/Redis/a cluster in CI. Stage it — schema, ingest,
+recall, `bench/load.py` — before trusting it with real traffic.
+Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
 
 ## How it works
 
@@ -347,7 +367,8 @@ More: [docs/faq.md](docs/faq.md).
 - [x] Browser upload for documents (drag-and-drop, session-ephemeral, no CLI)
 - [x] Named collections with per-collection token scoping
 - [x] Demo GIF (animated walkthrough above)
-- [ ] pgvector load-tested at 50k+ chunks (adapter + schema shipped; staging proof pending)
+- [x] Production layer: pgvector dense+FTS wired, Redis sessions/cache, API keys, metrics/ready, compose.prod + k8s
+- [ ] pgvector/Redis/k8s load-tested live at 50k+ chunks (staging proof pending)
 - [ ] Notion/Confluence export ingest, per-user accounts & ACLs
 - [ ] Hosted playground with sample corpora (no free-tier wake wait)
 
@@ -357,7 +378,7 @@ Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
 Small, focused pull requests are the fastest to merge. The ground rules in
 one line each: citations are sacred, degrade don't die, honest numbers, no
-secrets in the repo. Setup, tests (100 of them — `pytest -q`) and the full
+secrets in the repo. Setup, tests (108 of them — `pytest -q`) and the full
 rules: [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature ideas use
 the [issue templates](https://github.com/Priyanshugoyal2301/prism/issues/new/choose).
 

@@ -1,0 +1,54 @@
+# HorizontalPodAutoscaler for the app Deployment.
+#
+# Requires metrics-server (or an equivalent metrics pipeline) in the
+# cluster; without it this object does nothing.
+#
+# Honest limits: CPU/memory are a poor proxy for this workload — a pod
+# holding many idle WebSocket sessions looks "cold" but cannot be
+# drained without dropping them, and a scale-up pod serves nothing
+# useful until its index is built and it passes readiness. Treat the
+# HPA as a safety valve for HTTP load, keep minReplicas >= 2, and read
+# docs/scaling.md before relying on it for live-session capacity.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: prism
+  namespace: prism
+  labels:
+    app.kubernetes.io/name: prism
+    app.kubernetes.io/component: app
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: prism
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      # Slow scale-down: terminating a pod drops its in-memory
+      # sessions, so do not flap replicas on a brief CPU dip.
+      stabilizationWindowSeconds: 600
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 300

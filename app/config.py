@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
@@ -117,6 +117,72 @@ class Settings(BaseSettings):
     upload_max_files: int = 10
     upload_max_file_bytes: int = 2 * 1024 * 1024
     upload_max_total_bytes: int = 8 * 1024 * 1024
+
+    # ── Production / scaling ─────────────────────────────────────────────
+    # DATABASE_URL set -> pgvector dense retrieval (see app/retrieval/pgvector.py).
+    db_pool_min: int = 1
+    db_pool_max: int = 10
+    db_statement_timeout_ms: int = 5000
+    embedding_dim: int = 384
+    embedding_batch_size: int = 64
+    # REDIS_URL set -> sessions + query cache shared across replicas
+    # (optional `redis` package). Blank = in-memory, single instance.
+    redis_url: str = ""
+    session_backend: str = "auto"  # auto | memory | redis
+    query_cache_ttl_s: float = 300.0
+    query_cache_max_entries: int = 2000
+    # Structured JSON logs to stdout (log aggregators); text for local dev.
+    log_format: str = "json"  # json | text
+    # Privacy-safe query audit log (opt-in; hashes, never raw text by default).
+    audit_log_enabled: bool = False
+    audit_log_path: str = "logs/audit.jsonl"
+    audit_log_text: bool = False
+    # Hashed API keys file (app/apikeys.py); scopes + expiry per key.
+    api_keys_path: str = "data/api_keys.json"
+    # Index warmup queries run at startup so first user query is hot.
+    warmup_queries: str = "workshop cancellation policy,catering options"
+    workers: int = 1
+    shutdown_timeout_s: float = 25.0
+
+    @field_validator("log_format")
+    @classmethod
+    def _log_format_known(cls, v: str) -> str:
+        v = (v or "json").strip().lower()
+        if v not in ("json", "text"):
+            raise ValueError("LOG_FORMAT must be 'json' or 'text'")
+        return v
+
+    @field_validator("session_backend")
+    @classmethod
+    def _session_backend_known(cls, v: str) -> str:
+        v = (v or "auto").strip().lower()
+        if v not in ("auto", "memory", "redis"):
+            raise ValueError("SESSION_BACKEND must be auto, memory or redis")
+        return v
+
+    @model_validator(mode="after")
+    def _validate_production(self):
+        if self.db_pool_min < 0 or self.db_pool_max < 1 or self.db_pool_min > self.db_pool_max:
+            raise ValueError("DB_POOL_MIN/MAX invalid: need 0 <= min <= max, max >= 1")
+        if self.embedding_dim <= 0 or self.embedding_batch_size <= 0:
+            raise ValueError("EMBEDDING_DIM and EMBEDDING_BATCH_SIZE must be positive")
+        if self.query_cache_ttl_s < 0 or self.query_cache_max_entries < 0:
+            raise ValueError("query cache ttl/entries must be >= 0")
+        if self.session_backend == "redis" and not self.redis_url.strip():
+            raise ValueError("SESSION_BACKEND=redis requires REDIS_URL")
+        if self.redis_url.strip() and not self.redis_url.strip().startswith(
+                ("redis://", "rediss://", "unix://")):
+            raise ValueError("REDIS_URL must start with redis://, rediss:// or unix://")
+        if self.database_url.strip() and not self.database_url.strip().startswith(
+                ("postgres://", "postgresql://")):
+            raise ValueError("DATABASE_URL must be a postgres:// or postgresql:// URL")
+        if self.workers < 1:
+            raise ValueError("WORKERS must be >= 1")
+        return self
+
+    @property
+    def storage_backend(self) -> str:
+        return "pgvector" if self.database_url.strip() else "in-memory"
 
 
 @lru_cache(maxsize=1)

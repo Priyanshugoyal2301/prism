@@ -54,7 +54,16 @@ class Collection:
 
     @property
     def dense(self):
-        return None  # uploads/collections are BM25-only by design
+        # Named collections get pgvector dense search (collection-scoped
+        # in SQL) when DATABASE_URL is set; ephemeral session uploads
+        # stay BM25-only so private uploads never leave the process.
+        if self.ephemeral:
+            return None
+        from app.retrieval.pgvector import PgVectorDenseIndex, get_pgvector_store
+        store = get_pgvector_store()
+        if store is None:
+            return None
+        return PgVectorDenseIndex(store, collection=self.name)
 
     @property
     def bm25(self):
@@ -210,6 +219,10 @@ def collection_token_ok(name: str, presented: str) -> bool:
     not token-scoped here (session binding / global auth cover them).
     """
     cfg = get_settings()
+    if presented.startswith("prism_"):
+        from app.apikeys import get_api_key_store
+        key = get_api_key_store().verify(presented)
+        return bool(key and key.allows("query", name))
     if name in (DEFAULT,) or name.startswith("session:"):
         return True
     scopes = {}

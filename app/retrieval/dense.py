@@ -16,6 +16,56 @@ from app.config import get_settings
 from app.schemas import Chunk, RetrievalResult
 
 
+class EmbeddingModel:
+    """Lazy BGE embedder shared by FAISS and pgvector paths.
+
+    Batch encoding is the ingest hot path: encode() is called once per
+    batch (EMBEDDING_BATCH_SIZE), never per chunk.
+    """
+
+    def __init__(self, model_name: str | None = None) -> None:
+        cfg = get_settings()
+        self._model_name = model_name or cfg.embedding_model
+        self._batch = cfg.embedding_batch_size
+        self._model = None
+        self.available = False
+        self.unavailable_reason = "not loaded yet"
+
+    def _load(self) -> None:
+        if self._model is not None:
+            return
+        from sentence_transformers import SentenceTransformer
+        self._model = SentenceTransformer(self._model_name)
+        self.available = True
+        self.unavailable_reason = ""
+
+    def embed_texts(self, texts: list[str], *, is_query: bool = False) -> list:
+        """Batch-embed texts -> list of float lists (L2-normalised)."""
+        self._load()
+        if "bge" in self._model_name.lower():
+            prefix = ("Represent this question for searching relevant passages: "
+                      if is_query else "Represent this sentence: ")
+            texts = [prefix + t for t in texts]
+        vecs = self._model.encode(
+            texts, batch_size=self._batch, show_progress_bar=len(texts) > 500,
+            normalize_embeddings=True, convert_to_numpy=True)
+        return [v.astype("float32").tolist() for v in vecs]
+
+    def embed_query(self, text: str):
+        return np.asarray(self.embed_texts([text], is_query=True)[0],
+                          dtype=np.float32)
+
+
+_embedder: Optional[EmbeddingModel] = None
+
+
+def get_embedder() -> EmbeddingModel:
+    global _embedder
+    if _embedder is None:
+        _embedder = EmbeddingModel()
+    return _embedder
+
+
 class DenseIndex:
     """
     Dense retrieval index using BGE-small-en-v1.5 + FAISS.
@@ -95,9 +145,14 @@ class DenseIndex:
     def embed_query(self, text: str) -> np.ndarray:
         """Embed a single query string. Raises if dense is unavailable;
         callers (drift, orthogonality) treat that as signal-absent."""
-        if not self.available:
-            raise RuntimeError(f"Dense index unavailable: {self.unavailable_reason}")
-        self._load_model()
+        if not self.available and self._model is None:
+            # FAISS may be missing while the embedder itself works
+            # (pgvector path); try loading the model before giving up.
+            try:
+                self._load_model()
+            except Exception:
+                raise RuntimeError(
+                    f"Dense index unavailable: {self.unavailable_reason}") from None
         prefix = "Represent this question for searching relevant passages: " if "bge" in self._model_name.lower() else ""
         vec = self._model.encode(
             [prefix + text],
@@ -105,6 +160,16 @@ class DenseIndex:
             convert_to_numpy=True,
         )
         return vec[0].astype(np.float32)
+
+    def embed_texts(self, texts: list[str]) -> list:
+        self._load_model()
+        prefix = "Represent this sentence: " if "bge" in self._model_name.lower() else ""
+        vecs = self._model.encode(
+            [prefix + t for t in texts],
+            batch_size=get_settings().embedding_batch_size,
+            show_progress_bar=len(texts) > 500,
+            normalize_embeddings=True, convert_to_numpy=True)
+        return [v.astype(np.float32).tolist() for v in vecs]
 
     def query(self, text: str, top_k: int = 20) -> list[RetrievalResult]:
         """Return top-k chunks ranked by cosine similarity."""

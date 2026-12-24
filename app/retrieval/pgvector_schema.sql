@@ -22,3 +22,14 @@ CREATE INDEX IF NOT EXISTS prism_chunks_embedding_hnsw
 
 CREATE INDEX IF NOT EXISTS prism_chunks_collection_idx
     ON prism_chunks (collection);
+
+-- Full-text leg (hybrid sparse search in Postgres). Generated column so
+-- ingest never maintains it; GIN index for @@ matching.
+ALTER TABLE prism_chunks
+    ADD COLUMN IF NOT EXISTS body_tsv tsvector
+    GENERATED ALWAYS AS (
+        to_tsvector('english',
+            coalesce(title, '') || ' ' || coalesce(heading, '') || ' ' || body)
+    ) STORED;
+CREATE INDEX IF NOT EXISTS prism_chunks_body_tsv_gin
+    ON prism_chunks USING gin (body_tsv);

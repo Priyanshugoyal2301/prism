@@ -1,0 +1,32 @@
+# kubectl apply -k k8s/
+#
+# Before applying, in order:
+#   1. Build and push the app image; set it under images: below.
+#   2. Create the prism-secrets Secret out-of-band
+#      (see secret.example.yaml — that template is intentionally NOT
+#      in resources: and must never be applied as-is).
+#   3. Replace prism.example.com (configmap.yaml CORS_ORIGINS,
+#      ingress.yaml host/TLS) and the ingress class if needed.
+#   4. Implement GET /ready, or pods will never become Ready
+#      (see deployment.yaml header).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prism
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - ingress.yaml
+  - postgres-statefulset.yaml
+  - redis.yaml
+images:
+  # REPLACE: your registry and an immutable tag/digest per release.
+  - name: prism
+    newName: registry.example.com/prism
+    newTag: "0.1.0"
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: prism
+    includeSelectors: false

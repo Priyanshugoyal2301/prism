@@ -32,8 +32,8 @@ def test_schema_and_upsert_and_query_with_fake_db():
     store.init_schema()
     chunk = Chunk(chunk_id="Doc_1 §1", doc_id="Doc_1", section="§1",
                   text="body text here", metadata={"title": "T", "heading": "H"})
-    assert store.upsert_chunks([chunk], [[0.1, 0.2, 0.3]]) == 1
-    hits = store.query([0.1, 0.2, 0.3], top_k=5)
+    assert store.upsert_chunks([chunk], [[0.1] * 384]) == 1
+    hits = store.query([0.1] * 384, top_k=5)
     assert hits[0].chunk.chunk_id == "Doc_1 §1"
     assert hits[0].dense_score == 0.91
     assert conn.commits >= 2

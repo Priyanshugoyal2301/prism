@@ -1,0 +1,154 @@
+# prism app Deployment.
+#
+# With REDIS_URL set (production image), sessions + query cache are
+# shared across replicas; sticky routing remains a latency optimisation
+# for live WebSockets. Ephemeral uploads and rate limits are per-pod.
+# Readiness probes /ready; liveness probes /health. See docs/scaling.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prism
+  namespace: prism
+  labels:
+    app.kubernetes.io/name: prism
+    app.kubernetes.io/component: app
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never take capacity away during a rollout; a new pod must be
+      # Ready (index built) before an old one goes away. With sticky
+      # sessions this still drops sessions on the terminating pod —
+      # terminationGracePeriodSeconds + preStop below soften, not fix.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prism
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prism
+        app.kubernetes.io/component: app
+    spec:
+      # Long enough for uvicorn's graceful shutdown (25s) plus the
+      # preStop drain sleep. Keep the three numbers in sync.
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        # The Dockerfile's raguser is a named system user; Kubernetes
+        # cannot verify a named user is non-root, so pin a numeric UID.
+        # App files in the image are world-readable; writable paths are
+        # the emptyDir/PVC mounts below, group-owned via fsGroup.
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prism
+          # REPLACE with an image you built and pushed from this repo's
+          # Dockerfile, pinned by tag (or digest). kustomization.yaml
+          # has an images: transformer for this.
+          image: prism:0.1.0
+          imagePullPolicy: IfNotPresent
+          # Exactly 1 worker per pod: sessions/index are in-process.
+          # Scale with replicas, never --workers N. gunicorn is not in
+          # the image; see docs/production.md before adding it.
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+              --workers 1 --proxy-headers --forwarded-allow-ips=*
+              --ws-ping-interval 20 --ws-ping-timeout 20
+              --timeout-graceful-shutdown 25
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: prism-config
+            - secretRef:
+                name: prism-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              # Slim BM25 image. A dense (FAISS + embedding model)
+              # image needs a >= 2Gi limit and a matching request, or
+              # it will OOMKill during model load / index build.
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            # Index build (and model load, dense image) happens before
+            # the server answers; give it up to ~5 minutes without the
+            # liveness probe killing the pod mid-warmup.
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            # /ready does not exist yet — see header. Implement it
+            # (200 only when corpus/index loaded + dependencies OK)
+            # or temporarily repoint to /health with eyes open.
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # Give the Service/Ingress time to stop routing new
+                # connections here before uvicorn starts shutting
+                # down. `sleep` exists in the slim image (coreutils).
+                command: ["sh", "-c", "sleep 10"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: index-cache
+              mountPath: /app/.index_cache
+            - name: logs
+              mountPath: /app/logs
+            - name: collections
+              mountPath: /app/data/collections
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: index-cache
+          emptyDir:
+            sizeLimit: 256Mi
+        # Telemetry is per-pod and disposable; ship logs to your
+        # aggregator from stdout instead of treating this as storage.
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+        # NOTE: each pod gets its OWN collections volume here, so a
+        # named collection created on one pod is invisible on another.
+        # That matches current in-memory behaviour; a shared store
+        # (Postgres/object storage) is required before collections can
+        # be consistent across replicas. See docs/scaling.md.
+        - name: collections
+          emptyDir:
+            sizeLimit: 512Mi

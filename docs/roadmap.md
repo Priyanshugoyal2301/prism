@@ -75,3 +75,15 @@ Open a feature request with the
 — especially if you've hit a real limit (corpus size, format, latency) with
 your own documents. Measured pain reports move items up this list faster
 than anything else.
+
+
+## Production layer (done in code, staging pending)
+
+- [x] pgvector fully wired: ingest `--to-db`, dense kNN + FTS leg,
+  pooling, collection-scoped SQL, init/ping/count CLI
+- [x] Redis sessions + TTL query cache (in-memory default)
+- [x] Per-collection API keys (scopes, expiry, hashed), audit log
+- [x] Prometheus `/metrics`, `/ready`, JSON logging, graceful shutdown
+- [x] docker-compose.prod.yml, k8s manifests, load test script
+- [ ] Live staging proof: Postgres/Redis/cluster load test at 50k+ chunks,
+  shared rate limiting, ephemeral uploads across replicas

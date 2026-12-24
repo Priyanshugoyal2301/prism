@@ -16,8 +16,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Dense retrieval (BGE-small + FAISS) is optional: install
 # requirements.lock instead on a host with >512 MB and the engine
 # enables it automatically; without it, BM25-only fallback applies.
-COPY requirements-deploy.txt ./
-RUN pip install --no-cache-dir -r requirements-deploy.txt
+# Production image: docker build --build-arg REQUIREMENTS=requirements-prod.txt .
+# (adds pgvector/redis/gunicorn + dense stack; needs >=2 GiB RAM)
+ARG REQUIREMENTS=requirements-deploy.txt
+COPY requirements-deploy.txt requirements.lock requirements-prod.txt ./
+RUN pip install --no-cache-dir -r ${REQUIREMENTS}
 
 # Copy application code
 COPY app/ ./app/
@@ -39,4 +42,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f "http://localhost:${PORT}/health" || exit 1
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips=* --ws-ping-interval 20 --ws-ping-timeout 20"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WORKERS:-1} --timeout-graceful-shutdown ${SHUTDOWN_TIMEOUT_S:-25} --proxy-headers --forwarded-allow-ips=* --ws-ping-interval 20 --ws-ping-timeout 20"]

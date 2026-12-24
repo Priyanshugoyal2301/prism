@@ -1,0 +1,33 @@
+# Non-sensitive configuration only. Secrets (APP_API_TOKEN, LLM_API_KEY,
+# DATABASE_URL, REDIS_URL, passwords) live in the prism-secrets Secret —
+# see secret.example.yaml. Never put a real credential in this file.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prism-config
+  namespace: prism
+  labels:
+    app.kubernetes.io/name: prism
+    app.kubernetes.io/component: app
+data:
+  PORT: "8000"
+  # Production must require a token. AUTH_MODE=open is a public demo mode.
+  AUTH_MODE: "token"
+  CORPUS_PATH: /app/data/corpus
+  COLLECTIONS_DIR: /app/data/collections
+  TELEMETRY_LOG_PATH: /app/logs/telemetry.jsonl
+  LLM_PROVIDER: openai
+  LLM_BASE_URL: https://api.openai.com/v1
+  LLM_CONTROLLER_MODEL: gpt-4o-mini
+  LLM_SYNTHESIZER_MODEL: gpt-4o
+  # REPLACE with your real frontend origin(s), comma-separated.
+  # Never "*" in production.
+  CORS_ORIGINS: https://prism.example.com
+  LOG_LEVEL: INFO
+  # Full transcript text in logs is a privacy risk; keep off.
+  LOG_TEXT: "false"
+  DEBUG_ADMIN: "false"
+  SESSION_TTL_S: "1800"
+  SESSION_MAX_CONCURRENT: "100"
+  RATE_LIMIT_REQUESTS_PER_MIN: "60"
+  MAX_REQUEST_BYTES: "65536"

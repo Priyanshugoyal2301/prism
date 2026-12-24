@@ -89,12 +89,16 @@ class HybridRetriever:
         self._rrf_k = cfg.rrf_k
         self._top_k = cfg.top_k_retrieval
         self._top_k_rerank = cfg.top_k_rerank
-        # Provisional cache: (session_id, normalised_query) → FusedResults
-        self._cache: dict[str, FusedResults] = {}
+        # Provisional cache: (collection, session, normalised query).
+        # TTL LRU in memory; shared via Redis when REDIS_URL is set.
+        from app.cache import QueryCache
+        self._cache = QueryCache()  # Redis-backed when REDIS_URL set
 
-    def _cache_key(self, session_id: str, query: str) -> str:
+    def _cache_key(self, session_id: str, query: str,
+                   collection: str = "default") -> str:
         norm = _normalise_query(query)
-        return f"{session_id}::" + hashlib.md5(norm.encode()).hexdigest()
+        digest = hashlib.md5(norm.encode()).hexdigest()
+        return f"{collection}::{session_id}::{digest}"
 
     def query(
         self,
@@ -104,14 +108,17 @@ class HybridRetriever:
         bm25_index,
         dense_index,
         force_cache_miss: bool = False,
+        collection: str = "default",
     ) -> FusedResults:
         """
         Run hybrid retrieval for a single sub-query.
         Returns cached result if available (R4 speculative cache).
         """
-        cache_key = self._cache_key(session_id, query)
-        if not force_cache_miss and cache_key in self._cache:
-            cached = self._cache[cache_key]
+        cache_key = self._cache_key(session_id, query, collection)
+        cached_raw = None if force_cache_miss else self._cache.get(cache_key)
+        if cached_raw is not None:
+            cached = (cached_raw if isinstance(cached_raw, FusedResults)
+                      else FusedResults.model_validate(cached_raw))
             # Update sub_query_id in cached results
             return FusedResults(
                 sub_query_id=sub_query_id,
@@ -152,14 +159,16 @@ class HybridRetriever:
             retrieval_latency_ms=round(latency_ms, 2),
             cache_hit=False,
         )
-        self._cache[cache_key] = result
+        self._cache.put(cache_key, result)
+        from app.observability import get_metrics
+        get_metrics().observe_ms("prism_retrieval_latency_ms", latency_ms,
+                                 collection=collection)
+        get_metrics().inc("prism_retrievals_total", collection=collection)
         return result
 
     def clear_session_cache(self, session_id: str) -> None:
-        """Remove all cached results for a session (called on session reset)."""
-        keys_to_remove = [k for k in self._cache if k.startswith(session_id)]
-        for k in keys_to_remove:
-            del self._cache[k]
+        """Remove cached results for a session (called on session reset)."""
+        self._cache.clear_containing(f"::{session_id}::")
 
     @property
     def cache_size(self) -> int:

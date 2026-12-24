@@ -252,6 +252,22 @@ class Session:
                 history=list(self.history),
             )
 
+    @classmethod
+    def from_state(cls, state: SessionState) -> "Session":
+        """Restore a session serialised by to_state() (Redis backend)."""
+        session = cls(state.session_id)
+        session.created_at = state.created_at
+        session.ttl_s = state.ttl_s
+        session.utterance_buffer = state.utterance_buffer
+        session.answer_version = state.answer_version
+        session.answer_versions = list(state.answer_versions)
+        session.current_claims = (list(state.answer_versions[-1].claims)
+                                  if state.answer_versions else [])
+        session.sub_queries = dict(state.sub_queries)
+        session.evidence_pool = dict(state.evidence_pool)
+        session.history = list(state.history)
+        return session
+
     @property
     def is_expired(self) -> bool:
         return (time.time() - self.created_at) > self.ttl_s
@@ -276,11 +292,19 @@ class SessionStore:
     Session-bound and ephemeral: no cross-session access, no persistence.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, backend=None) -> None:
         self._sessions: dict[str, Session] = {}
         self._lock = RLock()
         cfg = get_settings()
         self._max_sessions = cfg.session_max_concurrent
+        if backend is None:
+            from app.session_backend import make_backend
+            backend = make_backend()
+        self.backend = backend
+
+    @property
+    def backend_name(self) -> str:
+        return getattr(self.backend, "name", "memory")
 
     def get_or_create(self, session_id: str) -> Session:
         with self._lock:
@@ -290,15 +314,43 @@ class SessionStore:
                     raise RuntimeError(
                         f"Maximum concurrent sessions ({self._max_sessions}) reached."
                     )
-                self._sessions[session_id] = Session(session_id)
+                restored = None
+                raw = self.backend.load(session_id)
+                if raw:
+                    try:
+                        restored = Session.from_state(SessionState.model_validate(raw))
+                        if restored.is_expired:
+                            restored = None
+                    except Exception:
+                        restored = None
+                self._sessions[session_id] = restored or Session(session_id)
             return self._sessions[session_id]
 
     def get(self, session_id: str) -> Optional[Session]:
-        return self._sessions.get(session_id)
+        if session_id in self._sessions:
+            return self._sessions[session_id]
+        raw = self.backend.load(session_id)
+        if raw:
+            try:
+                return Session.from_state(SessionState.model_validate(raw))
+            except Exception:
+                return None
+        return None
+
+    def persist(self, session_id: str) -> None:
+        """Write the working copy to the backend (Redis in production).
+
+        Called after each completed turn; a no-op cost in memory mode.
+        """
+        session = self._sessions.get(session_id)
+        if session is not None:
+            self.backend.save(session_id, session.to_state().model_dump(),
+                              session.ttl_s)
 
     def reset(self, session_id: str) -> None:
         with self._lock:
             self._sessions.pop(session_id, None)
+        self.backend.delete(session_id)
 
     def _evict_expired(self) -> None:
         expired = [sid for sid, s in self._sessions.items() if s.is_expired]

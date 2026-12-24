@@ -1,0 +1,53 @@
+# Ingress for prism. The annotations below are ingress-nginx specific;
+# if your cluster runs a different controller (Traefik, ALB, GKE, ...),
+# translate the three intents, do not copy the keys blindly:
+#   1. long proxy timeouts + no buffering  (WebSocket + SSE streaming)
+#   2. cookie-based sticky sessions        (in-memory sessions)
+#   3. request body size cap               (uploads are base64 JSON)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prism
+  namespace: prism
+  labels:
+    app.kubernetes.io/name: prism
+    app.kubernetes.io/component: app
+  annotations:
+    # Streaming: SSE answers and the live WebSocket must not be
+    # buffered or cut off by short proxy timeouts.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    # Sticky sessions: a client's session state lives in one pod's
+    # memory, so pin the browser to that pod with a cookie. This does
+    # not survive pod restarts and does not help non-browser clients
+    # that ignore cookies — see docs/scaling.md.
+    nginx.ingress.kubernetes.io/affinity: cookie
+    nginx.ingress.kubernetes.io/session-cookie-name: prism-affinity
+    nginx.ingress.kubernetes.io/session-cookie-max-age: "3600"
+    nginx.ingress.kubernetes.io/session-cookie-samesite: Lax
+    # Uploads are capped in-app (8 MiB total, base64-inflated); keep
+    # the edge cap in the same ballpark instead of unlimited.
+    nginx.ingress.kubernetes.io/proxy-body-size: 16m
+spec:
+  # REPLACE with your cluster's ingress class, or remove to use the
+  # cluster default.
+  ingressClassName: nginx
+  tls:
+    # REPLACE host, and provide this Secret via cert-manager or your
+    # platform. Never commit a real TLS key to the repo.
+    - hosts:
+        - prism.example.com
+      secretName: prism-tls
+  rules:
+    - host: prism.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prism
+                port:
+                  name: http

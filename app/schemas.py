@@ -438,6 +438,10 @@ class HealthResponse(BaseModel):
     corpus_loaded: bool = False
     index_chunks: int = 0
     version: str = "0.1.0"
+    storage_backend: str = "in-memory"   # in-memory | pgvector
+    session_backend: str = "memory"      # memory | redis
+    cache_backend: str = "memory"
+    dense_available: bool = False
 
 
 class MetricsResponse(BaseModel):

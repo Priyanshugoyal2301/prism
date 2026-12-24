@@ -329,6 +329,21 @@ class PipelineOrchestrator:
 
         # Clear buffer after successful synthesis
         session.clear_buffer()
+        # Production: persist session (Redis when configured), audit, metrics.
+        try:
+            get_session_store().persist(chunk.session_id)
+            from app.observability import get_audit_log, get_metrics
+            get_metrics().inc("prism_turns_total")
+            get_metrics().observe_ms("prism_turn_latency_ms", e2e_ms)
+            get_audit_log().record_query(
+                session_id=chunk.session_id,
+                collection=get_registry().selected_name(chunk.session_id),
+                query=chunk.text,
+                answer_version=session.answer_version,
+                citations=len(current_version.citations) if current_version else 0,
+                transport="pipeline")
+        except Exception:
+            pass  # observability must never break answers
 
         return TurnRecord(
             session_id=chunk.session_id,
@@ -363,6 +378,7 @@ class PipelineOrchestrator:
             query=sub_query.text,
             bm25_index=self._active_index.bm25,
             dense_index=self._active_index.dense,
+            collection=get_registry().selected_name(session_id),
         )
         sub_query.status = "done" if result.hits else "no_evidence"
 
