@@ -19,11 +19,18 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.gateway import run_ask, run_ask_late, run_replay, websocket_handler
+from app.gateway import (
+    run_ask,
+    run_ask_late,
+    run_replay,
+    stream_ask,
+    stream_ask_late,
+    websocket_handler,
+)
 from app.retrieval.index import get_index_manager
 from app.schemas import (
     AskLateRequest,
@@ -135,6 +142,59 @@ def create_app() -> FastAPI:
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Ask late error: {e}")
 
+
+    # ── SSE streaming transport ───────────────────────────────────────────
+    # GET for browser EventSource (distinct from fetch/WebSocket, survives
+    # many proxy/extension blocks); POST variant for non-browser clients.
+    # Events stream progressively: transport, controller_decision,
+    # decomposition, answer_complete, answer_diff, ask_complete / error.
+
+    def _sse_response(events) -> StreamingResponse:
+        async def frames():
+            async for event_type, payload in events:
+                data = json.dumps(payload, ensure_ascii=False, default=str)
+                yield f"event: {event_type}\ndata: {data}\n\n"
+
+        return StreamingResponse(
+            frames(),
+            media_type="text/event-stream; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache, no-store",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",  # disable proxy buffering (nginx/Render)
+            },
+        )
+
+    @app.get("/ask/stream", tags=["Pipeline"])
+    async def ask_stream_get(question: str, session_id: Optional[str] = None):
+        try:
+            request = AskRequest(question=question, session_id=session_id)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return _sse_response(stream_ask(request))
+
+    @app.post("/ask/stream", tags=["Pipeline"])
+    async def ask_stream_post(request: AskRequest):
+        return _sse_response(stream_ask(request))
+
+    @app.get("/ask/late/stream", tags=["Pipeline"])
+    async def ask_late_stream_get(
+        late_detail: str,
+        question: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ):
+        try:
+            request = AskLateRequest(
+                late_detail=late_detail, question=question, session_id=session_id
+            )
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return _sse_response(stream_ask_late(request))
+
+    @app.post("/ask/late/stream", tags=["Pipeline"])
+    async def ask_late_stream_post(request: AskLateRequest):
+        return _sse_response(stream_ask_late(request))
+
     # ── WebSocket streaming ───────────────────────────────────────────────
 
     @app.websocket("/ws/stream/{session_id}")
@@ -205,7 +265,8 @@ def create_app() -> FastAPI:
             page = _inject_initial_state(
                 frontend_path.read_text(encoding="utf-8"), current_health()
             )
-            return HTMLResponse(content=page, headers=headers)
+            return HTMLResponse(content=page, headers=headers,
+                                media_type="text/html; charset=utf-8")
         return HTMLResponse(
             content=_minimal_console_html(), status_code=200, headers=headers
         )
@@ -319,4 +380,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "app.main:app", host="0.0.0.0",
         port=int(os.environ.get("PORT", "8000")), reload=False,
+        proxy_headers=True, forwarded_allow_ips="*",
+        ws_ping_interval=20, ws_ping_timeout=20,
     )

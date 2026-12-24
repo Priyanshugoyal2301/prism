@@ -478,7 +478,7 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
 # HTTP one-turn fallback
 # ─────────────────────────────────────────────────────────────────────────────
 
-async def run_ask(request: AskRequest) -> AskResponse:
+async def run_ask(request: AskRequest, emit=None) -> AskResponse:
     """Run one complete question through the normal pipeline over HTTP.
 
     The browser uses this only when its WebSocket cannot open.  We collect the
@@ -502,6 +502,8 @@ async def run_ask(request: AskRequest) -> AskResponse:
 
     async def collect(event_type: str, payload: dict) -> None:
         events.append((event_type, payload))
+        if emit is not None:
+            await emit(event_type, payload)
 
     orchestrator = PipelineOrchestrator()
     chunk = ChunkEvent(
@@ -544,6 +546,7 @@ def _build_ask_response(
     t_start: float,
     late_detail: Optional[str] = None,
     previous_answer_version: Optional[int] = None,
+    transport: str = "http_fallback",
 ) -> AskResponse:
     """Render collected pipeline events as the HTTP response the UI draws."""
     controller: dict[str, Any] = {}
@@ -590,6 +593,7 @@ def _build_ask_response(
         late_detail=late_detail,
         previous_answer_version=previous_answer_version,
         is_refinement=is_refinement,
+        transport=transport,
         controller=controller,
         sub_queries=sub_queries,
         claims=claims,
@@ -607,7 +611,7 @@ def _build_ask_response(
 
 
 
-async def run_ask_late(request: AskLateRequest) -> AskResponse:
+async def run_ask_late(request: AskLateRequest, emit=None) -> AskResponse:
     """Patch an answer with a late detail over HTTP (WebSocket fallback).
 
     Unlike /ask this does NOT reset the session: the late detail is fed to
@@ -626,6 +630,8 @@ async def run_ask_late(request: AskLateRequest) -> AskResponse:
 
     async def collect(event_type: str, payload: dict) -> None:
         events.append((event_type, payload))
+        if emit is not None:
+            await emit(event_type, payload)
 
     if session.answer_version == 0:
         if not request.question:
@@ -645,6 +651,8 @@ async def run_ask_late(request: AskLateRequest) -> AskResponse:
 
         async def collect_q(event_type: str, payload: dict) -> None:
             q_events.append((event_type, payload))
+            if emit is not None:
+                await emit(event_type, payload)
 
         q_record = await orchestrator.process_chunk(q_chunk, session, collect_q)
         if q_record is None:
@@ -682,6 +690,57 @@ async def run_ask_late(request: AskLateRequest) -> AskResponse:
         late_detail=request.late_detail,
         previous_answer_version=previous_version,
     )
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Server-Sent Events streaming transport
+# ─────────────────────────────────────────────────────────────────────────────
+# Resilient live path between WebSocket and one-shot HTTP: plain HTTP GET
+# (EventSource in the browser — a different API from fetch/WebSocket, so
+# proxies/extensions that kill upgrades or fetch often let it through),
+# events pushed progressively as the pipeline produces them.
+
+async def _sse_events(runner, request):
+    """Yield (event_type, payload) progressively while runner executes."""
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def emit(event_type: str, payload: dict) -> None:
+        await queue.put((event_type, payload))
+
+    async def work():
+        try:
+            result = await runner(request, emit=emit)
+            result.transport = "sse"
+            await queue.put(("ask_complete", result.model_dump(mode="json")))
+        except ValueError as e:
+            await queue.put(("error", {"code": "validation_error", "message": str(e)}))
+        except Exception as e:  # surfaced to the client, never swallowed
+            await queue.put(("error", {"code": "internal_error", "message": str(e)}))
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(work())
+    try:
+        # Immediate comment/heartbeat frame flushes proxies so the browser
+        # sees the stream open before the pipeline finishes.
+        yield ("transport", {"transport": "sse", "status": "open"})
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield item
+    finally:
+        if not task.done():
+            task.cancel()
+
+
+def stream_ask(request: AskRequest):
+    return _sse_events(run_ask, request)
+
+
+def stream_ask_late(request: AskLateRequest):
+    return _sse_events(run_ask_late, request)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
