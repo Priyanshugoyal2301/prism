@@ -23,9 +23,10 @@ from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.gateway import run_ask, run_replay, websocket_handler
+from app.gateway import run_ask, run_ask_late, run_replay, websocket_handler
 from app.retrieval.index import get_index_manager
 from app.schemas import (
+    AskLateRequest,
     AskRequest,
     AskResponse,
     HealthResponse,
@@ -123,6 +124,16 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Ask error: {e}")
+
+    @app.post("/ask/late", response_model=AskResponse, tags=["Pipeline"])
+    async def ask_late(request: AskLateRequest) -> AskResponse:
+        """Late-detail patch over HTTP when the WebSocket is blocked."""
+        try:
+            return await run_ask_late(request)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Ask late error: {e}")
 
     # ── WebSocket streaming ───────────────────────────────────────────────
 

@@ -28,6 +28,7 @@ from app.retrieval.fusion import get_retriever
 from app.retrieval.index import get_index_manager
 from app.schemas import (
     AnswerDiff,
+    AskLateRequest,
     AskRequest,
     AskResponse,
     AskSubQuery,
@@ -525,6 +526,26 @@ async def run_ask(request: AskRequest) -> AskResponse:
             ws_send=collect,
         )
 
+    return _build_ask_response(
+        session_id=session_id,
+        question=request.question,
+        events=events,
+        turn_record=turn_record,
+        t_start=t_start,
+    )
+
+
+def _build_ask_response(
+    *,
+    session_id: str,
+    question: str,
+    events: list[tuple[str, dict[str, Any]]],
+    turn_record: TurnRecord,
+    t_start: float,
+    late_detail: Optional[str] = None,
+    previous_answer_version: Optional[int] = None,
+) -> AskResponse:
+    """Render collected pipeline events as the HTTP response the UI draws."""
     controller: dict[str, Any] = {}
     sub_queries: list[AskSubQuery] = []
     claims = []
@@ -533,6 +554,7 @@ async def run_ask(request: AskRequest) -> AskResponse:
     citations = turn_record.citations
     uncertainty = turn_record.uncertainty
     answer_diff = turn_record.answer_diff
+    is_refinement = False
 
     for event_type, payload in events:
         if event_type == "controller_decision":
@@ -542,6 +564,7 @@ async def run_ask(request: AskRequest) -> AskResponse:
                 AskSubQuery(id=str(sq.get("id", "")), text=str(sq.get("text", "")))
                 for sq in payload.get("sub_queries", [])
             ]
+            is_refinement = bool(payload.get("is_refinement", is_refinement))
         elif event_type == "answer_complete":
             from app.schemas import Claim
 
@@ -563,7 +586,10 @@ async def run_ask(request: AskRequest) -> AskResponse:
 
     return AskResponse(
         session_id=session_id,
-        question=request.question,
+        question=question,
+        late_detail=late_detail,
+        previous_answer_version=previous_answer_version,
+        is_refinement=is_refinement,
         controller=controller,
         sub_queries=sub_queries,
         claims=claims,
@@ -573,10 +599,88 @@ async def run_ask(request: AskRequest) -> AskResponse:
         uncertainty=uncertainty,
         answer_diff=answer_diff,
         retrieval_events=turn_record.retrieval_events,
-        telemetry_events=tel.get_session_events(session_id),
+        telemetry_events=get_telemetry().get_session_events(session_id),
         end_to_end_ms=turn_record.end_to_end_ms,
         duration_ms=round((time.perf_counter() - t_start) * 1000, 2),
         turn_record=turn_record,
+    )
+
+
+
+async def run_ask_late(request: AskLateRequest) -> AskResponse:
+    """Patch an answer with a late detail over HTTP (WebSocket fallback).
+
+    Unlike /ask this does NOT reset the session: the late detail is fed to
+    the existing session as one final chunk, exactly like the violet-beam
+    chunk on the socket, so the claim graph patches to v2 with a diff.
+    If the session has no answer yet, the original ``question`` is run
+    first in the same session, then patched — the button never dead-ends.
+    """
+    t_start = time.perf_counter()
+    session_id = request.session_id or str(uuid.uuid4())
+    store = get_session_store()
+    session = store.get_or_create(session_id)
+    orchestrator = PipelineOrchestrator()
+
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    async def collect(event_type: str, payload: dict) -> None:
+        events.append((event_type, payload))
+
+    if session.answer_version == 0:
+        if not request.question:
+            raise ValueError(
+                "No prior answer in this session — stream a question first, "
+                "or include the original question with the late detail."
+            )
+        # Fresh session: build v1 from the original question first.
+        get_controller().reset_session(session_id)
+        get_retriever().clear_session_cache(session_id)
+        get_telemetry().clear_session(session_id)
+        q_chunk = ChunkEvent(
+            session_id=session_id, chunk_id="ask-late-q",
+            text=request.question, t_start_s=0.0, is_final=True,
+        )
+        q_events: list[tuple[str, dict[str, Any]]] = []
+
+        async def collect_q(event_type: str, payload: dict) -> None:
+            q_events.append((event_type, payload))
+
+        q_record = await orchestrator.process_chunk(q_chunk, session, collect_q)
+        if q_record is None:
+            await orchestrator._run_retrieval_pipeline(
+                chunk=q_chunk, session=session,
+                ctrl_trigger=TriggerType.PROVISIONAL,
+                t_chunk_received=time.time(), ws_send=collect_q,
+            )
+
+    previous_version = session.answer_version
+    late_chunk = ChunkEvent(
+        session_id=session_id, chunk_id="ask-late-1",
+        text=request.late_detail, t_start_s=5.0, is_final=True,
+    )
+    turn_record = await orchestrator.process_chunk(late_chunk, session, collect)
+
+    # A late detail must patch, not merely reformat/suppress: if the
+    # controller suppressed retrieval (version unchanged), run the
+    # retrieval pipeline directly on the still-buffered detail.
+    if turn_record is None or session.answer_version == previous_version:
+        if not session.utterance_buffer:
+            session.append_chunk(request.late_detail, 5.0)
+        turn_record = await orchestrator._run_retrieval_pipeline(
+            chunk=late_chunk, session=session,
+            ctrl_trigger=TriggerType.LATE_CONSTRAINT,
+            t_chunk_received=time.time(), ws_send=collect,
+        )
+
+    return _build_ask_response(
+        session_id=session_id,
+        question=request.question or "",
+        events=events,
+        turn_record=turn_record,
+        t_start=t_start,
+        late_detail=request.late_detail,
+        previous_answer_version=previous_version,
     )
 
 
