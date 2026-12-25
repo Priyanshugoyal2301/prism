@@ -11,8 +11,6 @@ APP_API_TOKEN; token mode is enforced here for every route except ``/`` and
 from __future__ import annotations
 
 import hmac
-import time
-from collections import defaultdict, deque
 from urllib.parse import urlparse
 
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -20,10 +18,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from app.config import get_settings
+from app.observability import log_event
+from app.shared_state import InMemoryRateLimiter, make_rate_limiter
 
-PUBLIC_PATHS = {"/", "/health", "/ready", "/metrics"}
+PUBLIC_PATHS = {"/", "/health", "/ready", "/metrics",
+                "/auth/register", "/auth/login"}
 # Routes that run the pipeline (compute / LLM spend) get rate limited.
-RATE_LIMITED_PREFIXES = ("/ask", "/replay", "/session", "/upload", "/collections")
+RATE_LIMITED_PREFIXES = ("/ask", "/replay", "/session", "/upload",
+                         "/collections", "/export", "/samples")
 
 # The demo console is a single self-contained page with inline script/style
 # and Google Fonts; CSP is as tight as that allows. connect-src 'self'
@@ -80,6 +82,9 @@ def token_ok(headers, query_params) -> bool:
     presented = presented_token(headers, query_params)
     if presented.startswith("prism_"):
         return presented_api_key(headers, query_params) is not None
+    if presented.startswith("sess_"):
+        from app.accounts import get_account_store
+        return get_account_store().authenticate(presented) is not None
     expected = cfg.app_api_token.strip()
     if not expected:
         return False  # fail closed: token mode without a token
@@ -96,6 +101,10 @@ def scope_ok(headers, query_params, scope: str,
     if presented.startswith("prism_"):
         key = presented_api_key(headers, query_params)
         return bool(key and key.allows(scope, collection))
+    if presented.startswith("sess_"):
+        # Signed-in users may query and ingest into their own
+        # collections (ACLs decide which); never admin.
+        return scope in ("query", "ingest") and token_ok(headers, query_params)
     return token_ok(headers, query_params)
 
 
@@ -130,26 +139,75 @@ def origin_ok(origin: str | None, host: str | None) -> bool:
     return bool(host) and urlparse(origin).netloc == host
 
 
-class _RateLimiter:
-    """Fixed-window per-IP limiter; in-memory, single-instance by design."""
+# Back-compat alias: the limiter implementation lives in app/shared_state.py
+# (in-memory sliding window, or Redis fixed-window shared across replicas
+# when REDIS_URL is configured — see that module for the trade-offs).
+_RateLimiter = InMemoryRateLimiter
 
-    def __init__(self) -> None:
-        self._hits: dict[str, deque] = defaultdict(deque)
+_memory_limiter = InMemoryRateLimiter()
+_active_limiter = None
+_active_limiter_url: str | None = None
+
+
+def get_rate_limiter():
+    """The limiter for the current config. No REDIS_URL -> the process-wide
+    in-memory limiter (identical limits/behaviour to before). REDIS_URL set
+    -> Redis-backed via the shared_state factory, built once per URL (the
+    connect attempt must not repeat per request; if Redis is unreachable
+    at first use the factory returns in-memory and that stands until
+    restart or URL change, while a Redis that dies later is absorbed
+    per-request inside RedisRateLimiter)."""
+    global _active_limiter, _active_limiter_url
+    url = get_settings().redis_url.strip()
+    if not url:
+        return _memory_limiter
+    if _active_limiter is None or url != _active_limiter_url:
+        _active_limiter = make_rate_limiter(redis_url=url)
+        _active_limiter_url = url
+    return _active_limiter
+
+
+def reset_rate_limiter() -> None:
+    """Clear in-memory hits and forget any cached Redis limiter (tests /
+    config reload)."""
+    global _active_limiter, _active_limiter_url
+    _memory_limiter.reset()
+    _active_limiter, _active_limiter_url = None, None
+
+
+class _RateLimiterProxy:
+    """Module-level `rate_limiter` kept for existing importers (gateway
+    WebSocket limits, tests): delegates to get_rate_limiter() on every
+    call, so those callers get the shared Redis limiter too when
+    configured, and the plain in-memory one (including its `_hits`)
+    otherwise."""
 
     def allow(self, key: str, limit: int, window_s: float = 60.0) -> bool:
-        now = time.monotonic()
-        bucket = self._hits[key]
-        while bucket and now - bucket[0] > window_s:
-            bucket.popleft()
-        if len(bucket) >= limit:
-            return False
-        bucket.append(now)
-        if len(self._hits) > 10000:  # bound memory under IP churn
-            self._hits = {k: v for k, v in self._hits.items() if v}
+        return get_rate_limiter().allow(key, limit, window_s)
+
+    @property
+    def name(self) -> str:
+        return get_rate_limiter().name
+
+    def __getattr__(self, item):
+        return getattr(get_rate_limiter(), item)
+
+    def __repr__(self) -> str:
+        return f"<rate_limiter proxy -> {get_rate_limiter()!r}>"
+
+
+rate_limiter = _RateLimiterProxy()
+
+
+def _rate_limit_ok(key: str, limit: int) -> bool:
+    """Fail open: a limiter fault must never crash or block the request
+    path (the Redis limiter already degrades internally; this is the
+    belt-and-braces guard)."""
+    try:
+        return get_rate_limiter().allow(key, limit)
+    except Exception as e:
+        log_event("ratelimit_error", f"rate limiter failed ({e}); allowing request")
         return True
-
-
-rate_limiter = _RateLimiter()
 
 
 def client_key(request: Request) -> str:
@@ -171,11 +229,18 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         if length and length.isdigit() and int(length) > cap:
             return self._deny(413, "Request body too large.")
 
-        if path not in PUBLIC_PATHS:
+        if path in ("/auth/register", "/auth/login"):
+            # Public so users can sign in, but origin-checked and
+            # tightly rate-limited: login is a credential-stuffing target.
+            if not origin_ok(request.headers.get("origin"), request.headers.get("host")):
+                return self._deny(403, "Origin not allowed.")
+            if not _rate_limit_ok("auth:" + client_key(request), 20):
+                return self._deny(429, "Too many sign-in attempts. Slow down.")
+        elif path not in PUBLIC_PATHS:
             if not origin_ok(request.headers.get("origin"), request.headers.get("host")):
                 return self._deny(403, "Origin not allowed.")
             if cfg.auth_mode == "token" and not cfg.app_api_token.strip() \
-                    and not presented_token(request.headers, request.query_params).startswith("prism_"):
+                    and not presented_token(request.headers, request.query_params).startswith(("prism_", "sess_")):
                 return self._deny(503, "AUTH_MODE=token but APP_API_TOKEN is not set.")
             if not token_ok(request.headers, request.query_params):
                 return self._deny(401, "Missing or invalid API token.")
@@ -185,7 +250,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             if not scope_ok(request.headers, request.query_params, needed_scope):
                 return self._deny(403, f"API key lacks '{needed_scope}' scope.")
             if path.startswith(RATE_LIMITED_PREFIXES):
-                if not rate_limiter.allow(
+                if not _rate_limit_ok(
                     client_key(request), cfg.rate_limit_requests_per_min
                 ):
                     return self._deny(429, "Rate limit exceeded. Slow down.")

@@ -15,6 +15,7 @@ from typing import Optional, Protocol
 
 from app.config import get_settings
 from app.observability import log_event
+from app.shared_state import connect_redis
 
 
 class SessionBackend(Protocol):
@@ -81,19 +82,7 @@ def make_backend(redis_client=None) -> SessionBackend:
         return MemoryBackend()
     if redis_client is not None:
         return RedisBackend(redis_client)
-    try:
-        import redis
-    except ImportError:
-        log_event("session_redis_unavailable",
-                  "REDIS_URL set but `redis` package missing; in-memory sessions")
-        return MemoryBackend()
-    try:
-        client = redis.Redis.from_url(cfg.redis_url.strip(),
-                                      socket_connect_timeout=2, socket_timeout=2,
-                                      decode_responses=True)
-        client.ping()
-        return RedisBackend(client)
-    except Exception as e:
-        log_event("session_redis_unavailable",
-                  f"redis unreachable ({e}); in-memory sessions")
-        return MemoryBackend()
+    client = connect_redis(cfg.redis_url.strip(),
+                           event="session_redis_unavailable",
+                           fallback="in-memory sessions")
+    return RedisBackend(client) if client is not None else MemoryBackend()

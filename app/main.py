@@ -19,7 +19,8 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import (HTMLResponse, FileResponse, PlainTextResponse,
+                               Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -148,7 +149,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],
     )
 
@@ -193,9 +194,67 @@ def create_app() -> FastAPI:
     # Used by the bench only if the WebSocket cannot open; same pipeline,
     # same decomposition/retrieval/verifier, one cited response.
 
+    # ── Accounts / ACL helpers ─────────────────────────────────────────
+    # Anonymous demo mode is unchanged: the demo corpus is public and
+    # session uploads stay ephemeral. ACLs bite only on collections a
+    # signed-in user has claimed; unclaimed legacy collections keep the
+    # per-collection token behaviour.
+
+    def _current_user(http_request: Request):
+        from app.accounts import get_account_store
+        token = presented_token(http_request.headers, http_request.query_params)
+        if token.startswith("sess_"):
+            return get_account_store().authenticate(token)
+        return None
+
+    def _share_token_ok(name: str, http_request: Request) -> bool:
+        """True only when a per-collection share token is configured for
+        this collection AND the presented token matches it."""
+        import hmac as _hmac
+        presented = presented_token(http_request.headers,
+                                    http_request.query_params)
+        for pair in (cfg.collection_tokens or "").split(","):
+            if ":" in pair:
+                k, v = pair.split(":", 1)
+                if k.strip() == name and presented and _hmac.compare_digest(
+                        presented, v.strip()):
+                    return True
+        return False
+
+    def _acl_check(http_request: Request, name: str | None,
+                   write: bool = False) -> None:
+        if not name or name == "default" or name.startswith("session:"):
+            return
+        from app.accounts import get_account_store
+        acl = get_account_store().acl
+        if acl.owner_of(name) is None:
+            return  # legacy/unclaimed: token scoping already applied
+        user = _current_user(http_request)
+        uid = user.id if user else None
+        ok = (acl.can_write(uid, name) if write else
+              acl.can_read(uid, name,
+                           share_token_ok=_share_token_ok(name, http_request)))
+        if not ok:
+            raise HTTPException(
+                403, f"No {'write' if write else 'read'} access to "
+                     f"collection '{name}'. Sign in as its owner or ask "
+                     "the owner to share it.")
+
+    def _claim_if_user(http_request: Request, name: str) -> None:
+        user = _current_user(http_request)
+        if user is None:
+            return
+        from app.accounts import get_account_store
+        try:
+            get_account_store().acl.claim(name, user.id)
+        except PermissionError:
+            raise HTTPException(403, f"Collection '{name}' belongs to "
+                                     "another user.")
+
     @app.post("/ask", response_model=AskResponse, tags=["Pipeline"])
     async def ask(request: AskRequest, http_request: Request) -> AskResponse:
         _scope_check(http_request, request.collection)
+        _acl_check(http_request, request.collection)
         try:
             return await run_ask(request)
         except ValueError as e:
@@ -291,18 +350,25 @@ def create_app() -> FastAPI:
             except (binascii.Error, ValueError):
                 raise HTTPException(400, f"{f.name}: invalid base64 content.")
             total += len(data)
-            if len(data) > cfg.upload_max_file_bytes:
+            # Export archives (Notion/Confluence .zip) may use the whole
+            # total budget; single documents keep the per-file cap. The
+            # archive reader enforces its own entry/size/ratio limits.
+            per_file_cap = (cfg.upload_max_total_bytes
+                            if f.name.lower().endswith(".zip")
+                            else cfg.upload_max_file_bytes)
+            if len(data) > per_file_cap:
                 raise HTTPException(413, f"{f.name}: larger than the "
-                                         f"{cfg.upload_max_file_bytes // (1024*1024)} MB per-file upload limit.")
+                                         f"{per_file_cap // (1024*1024)} MB per-file upload limit.")
             if total > cfg.upload_max_total_bytes:
                 raise HTTPException(413, "Upload exceeds the total size limit.")
             try:
-                doc = ingest_bytes(f.name, data)
-            except RuntimeError as e:
+                from app.ingest_formats import detect_and_ingest
+                found = detect_and_ingest(f.name, data)
+            except (RuntimeError, ValueError) as e:
                 raise HTTPException(400, str(e))
-            if doc is None:
+            if not found:
                 raise HTTPException(400, f"{f.name}: no readable text found.")
-            docs.append(doc)
+            docs.extend(found)
         return docs
 
     def _scope_check(http_request: Request, collection: str | None) -> None:
@@ -314,6 +380,7 @@ def create_app() -> FastAPI:
     @app.post("/upload", tags=["Collections"])
     async def upload(request: UploadRequest, http_request: Request):
         _scope_check(http_request, request.collection)
+        _acl_check(http_request, request.collection, write=True)
         docs = _decode_uploads(request.files)
         registry = get_registry()
         try:
@@ -321,11 +388,12 @@ def create_app() -> FastAPI:
                 if not valid_name(request.collection):
                     raise HTTPException(400, "Invalid collection name.")
                 col = registry.add_docs(request.collection, docs)
+                _claim_if_user(http_request, request.collection)
                 registry.select(request.session_id, request.collection)
             else:
                 col = registry.set_session_docs(request.session_id, docs, append=request.append)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(413, str(e))
         get_retriever_clear(request.session_id)
         return {"status": "indexed", "collection": col.name,
                 "documents": col.documents, "chunks": len(col.chunks),
@@ -339,26 +407,42 @@ def create_app() -> FastAPI:
         return {"status": "cleared", "collection": "default"}
 
     @app.get("/collections", tags=["Collections"])
-    async def list_collections(session_id: str | None = None):
+    async def list_collections(http_request: Request,
+                               session_id: str | None = None):
         registry = get_registry()
+        from app.accounts import get_account_store
+        acl = get_account_store().acl
+        user = _current_user(http_request)
+        uid = user.id if user else None
+        named = []
+        for info in registry.list_named():
+            owner = acl.owner_of(info["name"])
+            if owner is not None and not acl.can_read(uid, info["name"]):
+                continue  # someone else's private collection: don't list
+            named.append({**info, "mine": owner is not None and owner == uid,
+                          "public": acl.is_public(info["name"])})
         return {"collections": [{"name": "default", "documents": None,
                                   "chunks": len(get_index_manager().chunks),
-                                  "ephemeral": False}] + registry.list_named(),
+                                  "ephemeral": False, "mine": False,
+                                  "public": True}] + named,
                 "selected": registry.selected_name(session_id) if session_id else "default"}
 
     @app.post("/collections", tags=["Collections"])
     async def create_collection(request: CollectionCreateRequest, http_request: Request):
         _scope_check(http_request, request.name)
+        _acl_check(http_request, request.name, write=True)
         docs = _decode_uploads(request.files) if request.files else []
         try:
             col = get_registry().create(request.name, docs)
         except ValueError as e:
             raise HTTPException(400, str(e))
+        _claim_if_user(http_request, request.name)
         return {"status": "created", **col.info()}
 
     @app.post("/collections/select", tags=["Collections"])
     async def select_collection(request: CollectionSelectRequest, http_request: Request):
         _scope_check(http_request, request.collection)
+        _acl_check(http_request, request.collection)
         try:
             selected = get_registry().select(request.session_id, request.collection)
         except ValueError as e:
@@ -369,6 +453,214 @@ def create_app() -> FastAPI:
     def get_retriever_clear(session_id: str) -> None:
         from app.retrieval.fusion import get_retriever
         get_retriever().clear_session_cache(session_id)
+
+
+    # ── Accounts ───────────────────────────────────────────────────────
+
+    @app.post("/auth/register", tags=["Accounts"])
+    async def auth_register(payload: dict):
+        from app.accounts import (AccountValidationError,
+                                  DuplicateAccountError, get_account_store)
+        try:
+            user = get_account_store().register(
+                str(payload.get("username", "")),
+                str(payload.get("password", "")),
+                email=(str(payload["email"]) if payload.get("email") else None))
+        except DuplicateAccountError:
+            raise HTTPException(409, "Username or email already registered.")
+        except AccountValidationError as e:
+            raise HTTPException(422, str(e))
+        return user.public()
+
+    @app.post("/auth/login", tags=["Accounts"])
+    async def auth_login(payload: dict):
+        from app.accounts import InvalidCredentialsError, get_account_store
+        try:
+            token = get_account_store().login(
+                str(payload.get("identifier", "")),
+                str(payload.get("password", "")))
+        except InvalidCredentialsError:
+            raise HTTPException(401, "Invalid username/email or password.")
+        return {"token": token, "token_type": "bearer"}
+
+    @app.post("/auth/logout", tags=["Accounts"])
+    async def auth_logout(http_request: Request):
+        from app.accounts import get_account_store
+        token = presented_token(http_request.headers,
+                                http_request.query_params)
+        return {"status": "logged_out",
+                "revoked": get_account_store().logout(token)}
+
+    @app.get("/auth/me", tags=["Accounts"])
+    async def auth_me(http_request: Request):
+        user = _current_user(http_request)
+        if user is None:
+            raise HTTPException(401, "Not signed in.")
+        from app.accounts import get_account_store
+        acl = get_account_store().acl
+        return {**user.public(),
+                "my_collections": acl.owned_collections(user.id),
+                "shared_with_me": [c for c in acl.readable_collections(user.id)
+                                   if acl.owner_of(c) not in (None, user.id)]}
+
+    # ── Incremental document updates ───────────────────────────────────
+
+    def _docs_from_payload(payload: dict) -> list[dict]:
+        if payload.get("documents"):
+            docs = payload["documents"]
+            if not isinstance(docs, list) or len(docs) > 200:
+                raise HTTPException(400, "documents must be a list of at most 200.")
+            return docs
+        if payload.get("files"):
+            from app.schemas import UploadFileIn
+            try:
+                files = [UploadFileIn(**f) for f in payload["files"]]
+            except Exception as e:
+                raise HTTPException(422, f"Invalid files payload: {e}")
+            return _decode_uploads(files)
+        raise HTTPException(400, "Provide 'files' (base64 uploads) or "
+                                 "'documents' (ingest-shaped docs).")
+
+    @app.get("/collections/{name}/documents", tags=["Collections"])
+    async def list_collection_documents(name: str, http_request: Request):
+        _scope_check(http_request, name)
+        _acl_check(http_request, name)
+        try:
+            docs = get_registry().list_documents(name)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        return {"collection": name, "documents": docs}
+
+    @app.put("/collections/{name}/documents", tags=["Collections"])
+    async def upsert_collection_documents(name: str, payload: dict,
+                                          http_request: Request):
+        _scope_check(http_request, name)
+        _acl_check(http_request, name, write=True)
+        docs = _docs_from_payload(payload)
+        try:
+            result = get_registry().upsert_docs(name, docs)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        _claim_if_user(http_request, name)
+        return {"status": "indexed", **result}
+
+    @app.delete("/collections/{name}/documents", tags=["Collections"])
+    async def delete_collection_documents(name: str, payload: dict,
+                                          http_request: Request):
+        _scope_check(http_request, name)
+        _acl_check(http_request, name, write=True)
+        ids = payload.get("ids") or []
+        if not isinstance(ids, list) or not ids:
+            raise HTTPException(400, "Provide 'ids': [document id or title, ...].")
+        try:
+            result = get_registry().remove_docs(name, [str(i) for i in ids])
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"status": "removed", **result}
+
+    @app.post("/collections/{name}/share", tags=["Collections"])
+    async def share_collection(name: str, payload: dict,
+                               http_request: Request):
+        user = _current_user(http_request)
+        if user is None:
+            raise HTTPException(401, "Sign in to share a collection.")
+        from app.accounts import get_account_store
+        store = get_account_store()
+        reader = store.find_user(str(payload.get("username", "")))
+        if reader is None:
+            raise HTTPException(404, "No such user.")
+        try:
+            if payload.get("revoke"):
+                store.acl.revoke_read(name, user.id, reader.id)
+                return {"status": "revoked", "collection": name,
+                        "username": reader.username}
+            store.acl.grant_read(name, user.id, reader.id)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        return {"status": "shared", "collection": name,
+                "username": reader.username}
+
+    @app.post("/collections/{name}/visibility", tags=["Collections"])
+    async def collection_visibility(name: str, payload: dict,
+                                    http_request: Request):
+        user = _current_user(http_request)
+        if user is None:
+            raise HTTPException(401, "Sign in to change visibility.")
+        from app.accounts import get_account_store
+        try:
+            get_account_store().acl.set_public(
+                name, user.id, bool(payload.get("public")))
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        return {"collection": name, "public": bool(payload.get("public"))}
+
+    # ── Sample corpora (hosted playground) ─────────────────────────────
+    # Synthetic sets anyone can try. Note: they do not remove the
+    # free-tier cold-start wait on a sleeping instance.
+
+    @app.get("/samples", tags=["Samples"])
+    async def list_samples():
+        from app.samples import list_samples as _list
+        return {"samples": _list()}
+
+    @app.post("/samples/select", tags=["Samples"])
+    async def select_sample(payload: dict):
+        from app.samples import get_sample, load_sample_docs
+        session_id = str(payload.get("session_id", ""))
+        sample_id = str(payload.get("sample_id", ""))
+        try:
+            sample = get_sample(sample_id)
+            docs = load_sample_docs(sample_id)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        registry = get_registry()
+        if docs is None:  # company handbook = the built-in demo corpus
+            registry.select(session_id, "default")
+            selected = "default"
+        else:
+            name = f"sample-{sample_id}"
+            if registry.get_named(name) is None:
+                registry.create(name, docs)
+            registry.select(session_id, name)
+            selected = name
+        get_retriever_clear(session_id)
+        return {"status": "selected", "sample": sample_id,
+                "collection": selected,
+                "example_questions": sample.get("example_questions", [])}
+
+    # ── Answer export ──────────────────────────────────────────────────
+
+    @app.post("/export", tags=["Pipeline"])
+    async def export_answer(payload: dict):
+        answer = payload.get("answer")
+        if not isinstance(answer, dict):
+            raise HTTPException(400, "Provide 'answer': the answer object "
+                                     "returned by /ask.")
+        if len(answer.get("claims") or []) > 200 or \
+                len(str(answer.get("answer", ""))) > 100_000:
+            raise HTTPException(413, "Answer too large to export.")
+        fmt = str(payload.get("format", "markdown")).lower()
+        question = payload.get("question") or answer.get("question")
+        from app.export import answer_to_markdown, answer_to_pdf
+        if fmt in ("markdown", "md"):
+            return Response(
+                answer_to_markdown(answer, question=question),
+                media_type="text/markdown; charset=utf-8",
+                headers={"Content-Disposition":
+                         'attachment; filename="prism-answer.md"'})
+        if fmt == "pdf":
+            return Response(
+                answer_to_pdf(answer, question=question),
+                media_type="application/pdf",
+                headers={"Content-Disposition":
+                         'attachment; filename="prism-answer.pdf"'})
+        raise HTTPException(400, "format must be 'markdown' or 'pdf'.")
 
     # ── Replay ────────────────────────────────────────────────────────────
 

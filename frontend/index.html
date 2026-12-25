@@ -617,14 +617,41 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <div class="dropzone" id="dropzone" tabindex="0" role="button"
                aria-label="Drop documents here or click to choose files">
             <b>Drop documents here, or tap / click to choose</b>
-            <span>txt · md · pdf · docx · html — max 10 files, 2 MB each<br>
+            <span>txt · md · pdf · docx · html · csv · Notion/Confluence .zip — max 10 files, 2 MB each<br>
             kept in memory for your session only, never added to the demo corpus</span>
           </div>
           <input type="file" id="uploadInput" multiple hidden
-                 accept=".txt,.md,.markdown,.pdf,.docx,.html,.htm">
+                 accept=".txt,.md,.markdown,.pdf,.docx,.html,.htm,.zip,.csv,.png,.jpg,.jpeg">
           <p class="upload-status" id="uploadStatus" role="status" aria-live="polite"></p>
           <div class="controls">
             <button type="button" class="btn ghost small" id="uploadClear" hidden>Clear my documents</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lab">Try a sample library <span class="hint">— synthetic documents, switch any time</span></span>
+          <div class="controls">
+            <select id="sampleSel" aria-label="Sample library">
+              <option value="company-handbook">Company handbook (synthetic sample)</option>
+              <option value="research-papers">Research papers (synthetic sample)</option>
+              <option value="legal-policies">Legal policies (synthetic sample)</option>
+            </select>
+            <button type="button" class="btn ghost small" id="sampleBtn">Use this library</button>
+          </div>
+          <p class="upload-status" id="sampleStatus" role="status" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <span class="lab">Your account <span class="hint">— optional; keeps your collections private to you</span></span>
+          <div class="controls">
+            <input type="text" id="authUser" placeholder="username" autocomplete="username" style="max-width:150px">
+            <input type="password" id="authPass" placeholder="password" autocomplete="current-password" style="max-width:150px">
+            <button type="button" class="btn ghost small" id="loginBtn">Sign in</button>
+            <button type="button" class="btn ghost small" id="registerBtn">Create account</button>
+            <button type="button" class="btn ghost small" id="logoutBtn" hidden>Sign out</button>
+          </div>
+          <p class="upload-status" id="authStatus" role="status" aria-live="polite"></p>
+          <div class="controls">
+            <button type="button" class="btn ghost small" id="exportMdBtn" disabled>Export answer (Markdown)</button>
+            <button type="button" class="btn ghost small" id="exportPdfBtn" disabled>Export answer (PDF)</button>
           </div>
         </div>
         <div class="voice-row">
@@ -1591,6 +1618,12 @@ function handleWs(type, p) {
         : "no verified claim";
     });
     if (state.finalSent) state.answerAfterFinal = true;
+    window.__prismLastAnswer = { question: els.question.value, answer: p.answer,
+      claims: p.claims || [], citations: p.citations || [],
+      uncertainty: p.uncertainty || null };
+    ["exportMdBtn", "exportPdfBtn"].forEach(function (id) {
+      var b = document.getElementById(id); if (b) b.disabled = false;
+    });
     renderAnswer(p.version, p.answer, p.citations, p.uncertainty,
       (p.claims ? p.claims.length : 0) + " claims · " + ((p.citations || []).length) + " citations");
     renderCards(false);
@@ -2654,8 +2687,11 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
         return { name: f.name, content_base64: toBase64(buf) };
       });
     })).then(function (payload) {
+      var headers = { "Content-Type": "application/json" };
+      try { var t = localStorage.getItem("prismToken");
+        if (t) headers["Authorization"] = "Bearer " + t; } catch (e) {}
       return fetch(API + "/upload", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: headers,
         body: JSON.stringify({ session_id: window.__prismSessionId, files: payload })
       });
     }).then(function (res) {
@@ -2812,5 +2848,97 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
 })();
 </script>
 <div class="drop-overlay" id="dropOverlay" aria-hidden="true">Drop your documents anywhere — prism will index them for this session</div>
+
+<script>
+"use strict";
+/* Sample libraries, optional account, answer export. */
+(function () {
+  var API = window.__prismApi || window.location.origin;
+  function token() { try { return localStorage.getItem("prismToken"); } catch (e) { return null; } }
+  function headers() {
+    var h = { "Content-Type": "application/json" };
+    var t = token(); if (t) h["Authorization"] = "Bearer " + t;
+    return h;
+  }
+  function say(id, msg, cls) {
+    var el = document.getElementById(id);
+    if (el) { el.textContent = msg; el.className = "upload-status" + (cls ? " " + cls : ""); }
+  }
+  var sampleBtn = document.getElementById("sampleBtn");
+  if (sampleBtn) sampleBtn.addEventListener("click", function () {
+    var sel = document.getElementById("sampleSel");
+    say("sampleStatus", "Switching library\u2026");
+    fetch(API + "/samples/select", { method: "POST", headers: headers(),
+      body: JSON.stringify({ session_id: window.__prismSessionId, sample_id: sel.value }) })
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status)); return d; }); })
+      .then(function (d) {
+        var q = (d.example_questions || [])[0];
+        say("sampleStatus", "Now searching the " + sel.options[sel.selectedIndex].text +
+          " library." + (q ? " Try asking: \u201c" + q + "\u201d" : ""), "ok");
+        var box = document.getElementById("question");
+        if (box && q) box.value = q;
+      })
+      .catch(function (e) { say("sampleStatus", "Could not switch: " + e.message, "err"); });
+  });
+  function authCall(path, done) {
+    var u = document.getElementById("authUser").value.trim();
+    var pw = document.getElementById("authPass").value;
+    if (!u || !pw) { say("authStatus", "Enter a username and password first.", "err"); return; }
+    fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(path === "/auth/register"
+        ? { username: u, password: pw } : { identifier: u, password: pw }) })
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status)); return d; }); })
+      .then(done)
+      .catch(function (e) { say("authStatus", e.message, "err"); });
+  }
+  function refreshAuth() {
+    var out = document.getElementById("logoutBtn");
+    if (out) out.hidden = !token();
+    if (token()) say("authStatus", "Signed in. Collections you create are private to you.", "ok");
+  }
+  var loginBtn = document.getElementById("loginBtn");
+  if (loginBtn) loginBtn.addEventListener("click", function () {
+    authCall("/auth/login", function (d) {
+      try { localStorage.setItem("prismToken", d.token); } catch (e) {}
+      refreshAuth();
+    });
+  });
+  var registerBtn = document.getElementById("registerBtn");
+  if (registerBtn) registerBtn.addEventListener("click", function () {
+    authCall("/auth/register", function () {
+      say("authStatus", "Account created \u2014 now sign in.", "ok");
+    });
+  });
+  var logoutBtn = document.getElementById("logoutBtn");
+  if (logoutBtn) logoutBtn.addEventListener("click", function () {
+    fetch(API + "/auth/logout", { method: "POST", headers: headers() })
+      .finally(function () {
+        try { localStorage.removeItem("prismToken"); } catch (e) {}
+        say("authStatus", "Signed out."); refreshAuth();
+      });
+  });
+  function exportAnswer(fmt) {
+    if (!window.__prismLastAnswer) return;
+    fetch(API + "/export", { method: "POST", headers: headers(),
+      body: JSON.stringify({ answer: window.__prismLastAnswer, format: fmt }) })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = fmt === "pdf" ? "prism-answer.pdf" : "prism-answer.md";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      })
+      .catch(function (e) { say("authStatus", "Export failed: " + e.message, "err"); });
+  }
+  var md = document.getElementById("exportMdBtn");
+  if (md) md.addEventListener("click", function () { exportAnswer("markdown"); });
+  var pdf = document.getElementById("exportPdfBtn");
+  if (pdf) pdf.addEventListener("click", function () { exportAnswer("pdf"); });
+  refreshAuth();
+})();
+</script>
 </body>
 </html>

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Per-user accounts & ACLs: register/login, owner-only collections,
+  read sharing, anonymous demo unchanged (`ACCOUNTS_PATH` to persist).
+- Scale measurements published (BM25 at 5k/25k/100k chunks, measured).
+- Incremental indexing API; Notion/Confluence/zip/csv ingest
+  (OCR hook requires a tesseract install).
+- Cited-answer export as Markdown/PDF; sample-library picker in the
+  console; Upload documents button + drop-anywhere upload.
+- Redis-shared rate limiting and cross-replica session uploads
+  (fake-Redis tested; live staging proof still pending); 218 tests.
 - Browser drag-and-drop upload (txt/md/pdf/docx/html): ephemeral
   per-session corpus with strict limits and clear/reset.
 - Named collections via CLI and API, optional per-collection tokens.
@@ -9,7 +18,7 @@
   (in-memory index remains the default).
 - Demo GIF in README; dependency pins updated (FastAPI 0.168.4,
   uvicorn 0.58.0, pydantic 2.14.4, faiss-cpu 1.16.1,
-  sentence-transformers 6.3.0); 100 tests.
+  sentence-transformers 6.3.0).
 - Own-documents ingestion: `python -m app.ingest <folder>` for .txt/.md/.pdf,
   `sample_docs/` examples, `CORPUS_PATH` accepts a file or folder.
 - README rewritten with animated hero/architecture diagrams and quickstarts.

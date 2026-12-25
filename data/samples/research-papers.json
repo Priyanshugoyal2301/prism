@@ -1,0 +1,782 @@
+[
+ {
+  "doc_id": "RP_01",
+  "title": "LatticeRank: Graph-Aware Reranking for Passage Retrieval",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. LatticeRank reranks candidate passages using links between passages that cite or quote one another, on the theory that corroborating passages should lift each other. It is evaluated on a synthetic benchmark of 12,400 questions over technical manuals."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The system takes the top 50 passages from a first-stage retriever, builds a graph whose edges connect passages sharing named entities or citation markers, and runs two rounds of score propagation before blending the graph score with the original ranking score at a 0.3 weight."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "LatticeRank raised nDCG@10 from 0.612 to 0.648 and mean reciprocal rank from 0.571 to 0.604 over the cross-encoder baseline. The gain was largest on multi-hop questions, where nDCG@10 improved by 0.071, and the median added latency was 38 milliseconds per query on a single CPU core."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "retrieval"
+  }
+ },
+ {
+  "doc_id": "RP_02",
+  "title": "How Chunk Size Shapes Retrieval Quality in Document Question Answering",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. This study varies the chunk size used to split documents before indexing and measures the effect on question answering. Experiments use 9,600 synthetic question-answer pairs drawn from equipment manuals, contracts, and course notes."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Documents were split into chunks of 128, 256, 384, 512, or 1,024 tokens with a fixed 15 percent overlap, indexed with a hybrid sparse and dense retriever, and scored on recall@10 and exact-match answer accuracy."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "A chunk size of 256 tokens performed best, reaching recall@10 of 0.81 and exact-match accuracy of 0.54. The 1,024-token setting fell to recall@10 of 0.69, while 128-token chunks kept recall at 0.78 but fragmented answers, dropping exact match to 0.49. The authors recommend 256 to 384 tokens for manual-style corpora."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "retrieval"
+  }
+ },
+ {
+  "doc_id": "RP_03",
+  "title": "Balancing Sparse and Dense Signals in Hybrid Search",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Hybrid search combines keyword matching with embedding similarity, but the blend weight is usually guessed. This paper sweeps the weight systematically on a synthetic enterprise search log of 31,000 queries with judged relevance."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Scores from a BM25 index and a dense embedding index were min-max normalised per query and combined as a weighted sum, with the dense weight swept from 0.0 to 1.0 in steps of 0.05."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The best blend used a dense weight of 0.35, reaching mean reciprocal rank of 0.588, compared with 0.541 for keyword search alone and 0.562 for dense search alone. Weights above 0.7 hurt queries containing product codes, whose mean reciprocal rank fell by 0.09."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "retrieval"
+  }
+ },
+ {
+  "doc_id": "RP_04",
+  "title": "Endpoint Detection for Spoken Questions in Noisy Rooms",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Voice interfaces often cut speakers off mid-question when background noise masks a pause. This work studies endpoint detection, the decision that a speaker has finished, using 4,200 synthetic utterances recorded at signal-to-noise ratios between 0 and 20 decibels."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "A small classifier combines pitch contour, energy decay, and the probability that the partial transcript forms a complete question. It replaces the fixed 700-millisecond silence threshold used by the baseline."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The classifier reduced false cut-offs from 9.6 percent of utterances to 3.8 percent, while adding a median wait of only 180 milliseconds before responding. Word error rate on the downstream recogniser was unchanged at 11.2 percent."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "speech"
+  }
+ },
+ {
+  "doc_id": "RP_05",
+  "title": "Pruning a Compact Vision Model Without Losing the Tail Classes",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Model pruning usually sacrifices accuracy on rare classes first. This paper prunes a compact image classifier while explicitly protecting the least frequent classes in a synthetic 120-class dataset of 50,000 images."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Channels are scored by a weighted combination of activation magnitude and per-class sensitivity, and the least useful 42 percent of parameters are removed in four gradual steps with fine-tuning between steps."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Overall top-1 accuracy fell only from 92.0 percent to 91.3 percent after removing 42 percent of parameters, and recall on the twenty rarest classes dropped by 1.1 percentage points instead of the 6.4-point drop from magnitude-only pruning. Inference time on a mid-range phone fell from 14 to 8 milliseconds per image."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "vision"
+  }
+ },
+ {
+  "doc_id": "RP_06",
+  "title": "Federated Fine-Tuning Across Twelve Synthetic Clinics",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Hospitals cannot pool patient records, so this study fine-tunes a shared triage model federally across twelve synthetic clinics, each holding between 800 and 6,000 records that never leave the site."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Clinics train locally for two epochs per round and send only model updates, which are clipped and noised to a differential privacy budget of epsilon 4.0 before averaging over 40 communication rounds."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The federated model reached 0.864 accuracy, close to the 0.879 of a model trained on pooled data and well above the 0.801 average of single-clinic models. Communication cost was 61 megabytes per clinic per round."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "privacy"
+  }
+ },
+ {
+  "doc_id": "RP_07",
+  "title": "Demand Forecasting for Small Retailers With Intermittent Sales",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Small retailers face intermittent demand, where many products sell zero units on most days. This paper forecasts daily demand for 312 synthetic stores over 26 weeks and measures both accuracy and stock-outs."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The model combines a gradient-boosted regressor with a separate classifier for whether any sale occurs, and uses local weather and payday calendars as features."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Mean absolute percentage error fell from 11.9 percent for a seasonal-naive baseline to 8.4 percent, and simulated stock-outs fell by 17 percent at the same inventory budget. The sale-or-no-sale classifier alone accounted for roughly a third of the error reduction."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "forecasting"
+  }
+ },
+ {
+  "doc_id": "RP_08",
+  "title": "Accent-Robust Speech Recognition Through Synthetic Voice Mixing",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Speech recognisers perform unevenly across accents. This study augments training data by mixing synthetic voices with varied accent characteristics and measures word error rate on held-out accent groups."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Nine hundred hours of synthetic speech were generated across 14 accent profiles and mixed with the original training set at a one-to-two ratio, keeping total training steps constant."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Word error rate on held-out accent groups fell from 18.7 percent to 13.9 percent, while performance on the majority accent group changed by less than 0.2 percentage points. The largest gain, 6.1 points, was on the accent group with the least original training data."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "speech"
+  }
+ },
+ {
+  "doc_id": "RP_09",
+  "title": "Cold-Start Recommendations From Item Descriptions Alone",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. New catalogue items have no purchase history, so collaborative filtering cannot rank them. This paper recommends new items using only their text descriptions and images during their first seven days on a synthetic marketplace."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Item descriptions are embedded and matched against a profile built from each user's past purchases, then blended with a popularity prior that decays over the item's first week."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Description-based ranking reached nDCG@10 of 0.214 for items under seven days old, against 0.131 for a popularity ranking and 0.167 for category matching. Simulated click-through on new items rose by 23 percent."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "recommender systems"
+  }
+ },
+ {
+  "doc_id": "RP_10",
+  "title": "Admission Policies for Shared Content Caches",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Shared caches waste space on content that is requested once and never again. This paper studies admission policies, which decide what enters the cache, on a synthetic 30-day request trace for a 500-gigabyte cache."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The proposed policy admits an object only after its second request within a sliding window, with the window length adapted per content category based on observed reuse intervals."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Cache hit ratio rose from 0.63 under admit-everything to 0.71, and origin traffic fell by 22 percent. One-hit-wonder objects, which made up 58 percent of requests, occupied under 4 percent of cache space instead of 31 percent."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "systems"
+  }
+ },
+ {
+  "doc_id": "RP_11",
+  "title": "Batch Scheduling for Inference Servers Under Latency Budgets",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Inference servers batch requests to use accelerators efficiently, but large batches delay individual responses. This study schedules batches adaptively under a 250-millisecond p95 latency budget on a synthetic workload of mixed model sizes."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The scheduler estimates each model's runtime per batch size and admits requests to a batch only while the predicted completion time stays inside the latency budget of the oldest queued request."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Accelerator utilisation rose from 54 percent to 78 percent and throughput increased by 41 percent, while 98.2 percent of requests still met the 250-millisecond budget. Fixed batching at the same throughput met the budget for only 91.5 percent of requests."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "systems"
+  }
+ },
+ {
+  "doc_id": "RP_12",
+  "title": "Eight-Bit Quantisation of a Question-Answering Encoder",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Quantising a model to eight-bit integers shrinks it for edge deployment but can cost accuracy. This paper quantises a question-answering encoder and measures size, speed, and exact-match accuracy on a synthetic reading-comprehension set."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Weights and activations are quantised per channel with calibration on 2,000 unlabelled passages, followed by one epoch of quantisation-aware fine-tuning."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Model size fell from 438 megabytes to 112 megabytes and median latency from 96 to 41 milliseconds per question. Exact-match accuracy moved from 0.542 to 0.536, a drop of 0.6 percentage points, compared with a 2.8-point drop without fine-tuning."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "model compression"
+  }
+ },
+ {
+  "doc_id": "RP_13",
+  "title": "Detecting Sensor Drift Before It Becomes Sensor Failure",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Industrial sensors drift gradually before failing, and catching the drift early allows planned maintenance. This study follows 1,800 synthetic temperature and vibration sensors, of which 214 eventually fail."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "A detector tracks each sensor's residual against a model of its neighbours and alarms when the residual trend, rather than its absolute value, crosses a learned threshold."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The detector reached precision of 0.88 and recall of 0.83 for eventual failures, with a median warning 6.5 days before failure. False alarms averaged 1.9 per sensor-year, down from 5.7 for a fixed-threshold alarm."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "anomaly detection"
+  }
+ },
+ {
+  "doc_id": "RP_14",
+  "title": "Table Extraction From Scanned Invoices",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Extracting line-item tables from scanned invoices is a common automation bottleneck. This paper evaluates a layout-aware extractor on 3,500 synthetic invoices, including rotated and low-contrast scans."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The extractor first detects table regions, then assigns each recognised text cell to a row and column using alignment features, and finally reconciles column totals against the printed invoice total."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Cell-level F1 reached 0.913 overall and 0.884 on rotated pages, with 96.2 percent of invoice totals reconciled exactly. The most common remaining error was merging two adjacent line items with similar descriptions."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "document understanding"
+  }
+ },
+ {
+  "doc_id": "RP_15",
+  "title": "Semantic Code Search Over a Monorepo",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Keyword search struggles when developers describe behaviour rather than naming functions. This study indexes a synthetic monorepo of 1.2 million files and evaluates 2,400 natural-language queries with judged relevant files."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Code is chunked at function boundaries, embedded alongside docstrings and call-graph neighbours, and retrieved with a hybrid of embedding similarity and identifier matching."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Recall@5 reached 0.76, compared with 0.58 for keyword search alone. The index occupied 8.4 gigabytes and query p95 latency was 210 milliseconds. Queries phrased as questions benefited most, gaining 0.24 recall over the keyword baseline."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "code search"
+  }
+ },
+ {
+  "doc_id": "RP_16",
+  "title": "Faithfulness Checks for Abstractive Summaries",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Abstractive summaries sometimes state facts absent from the source. This paper builds a checker that flags unsupported sentences and measures the effect of filtering them from summaries of synthetic news articles."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Each summary sentence is scored for entailment against the source paragraphs it cites, and sentences below a calibrated threshold are removed or sent back for regeneration."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The checker detected unsupported sentences with an area under the curve of 0.89. Filtering reduced the unsupported-sentence rate from 11.4 percent to 4.1 percent, while human raters judged filtered summaries equally informative in 87 percent of comparisons."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "natural language processing"
+  }
+ },
+ {
+  "doc_id": "RP_17",
+  "title": "Differential Privacy Budgets for Usage Analytics",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Product analytics teams need usage counts without exposing individual behaviour. This study measures how count accuracy degrades as the differential privacy budget tightens on a synthetic event stream of 40 million events."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Counts are released daily with Laplace noise scaled to budgets of epsilon 0.25, 0.5, 1.0, and 2.0, and compared against the true counts across 600 dashboard metrics."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "At epsilon 1.0 the median relative error was 2.3 percent, acceptable for trend dashboards, while epsilon 0.25 pushed median error to 6.8 percent and made small-segment metrics unusable. The authors recommend epsilon 1.0 per day with segment suppression below 100 users."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "privacy"
+  }
+ },
+ {
+  "doc_id": "RP_18",
+  "title": "Grasp Planning for Cluttered Shelves",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Warehouse robots must pick items from cluttered shelves without knocking neighbours over. This paper evaluates a grasp planner in 2,000 simulated shelf scenes with between 8 and 20 objects per shelf."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Candidate grasps are scored by predicted success, collision risk with neighbouring objects, and the disturbance a failed attempt would cause, rather than by success probability alone."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Pick success rose from 74.0 percent for a success-only planner to 87.5 percent, and neighbouring objects were displaced in 3.1 percent of attempts instead of 9.8 percent. Median cycle time was 11.2 seconds per pick."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "robotics"
+  }
+ },
+ {
+  "doc_id": "RP_19",
+  "title": "Rainfall Nowcasting From Sparse Gauge Networks",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Rain gauges are sparse in rural regions, leaving gaps in short-term rainfall forecasts. This study nowcasts rainfall one hour ahead from a synthetic network of 90 gauges over a 200-by-200-kilometre region."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The model interpolates gauge readings with radar-derived motion vectors and corrects systematic under-reading during convective storms using a learned bias term."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Mean absolute error at the 60-minute horizon was 1.8 millimetres per hour, against 2.6 for a persistence forecast, and the critical success index for heavy rain reached 0.47. Errors grew fastest in the first 20 minutes of storm onset."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "forecasting"
+  }
+ },
+ {
+  "doc_id": "RP_20",
+  "title": "Reinforcement Learning for Traffic Signal Timing",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Fixed signal timings waste green time on empty approaches. This paper trains a reinforcement learning controller for a simulated grid of 25 intersections under peak and off-peak demand patterns."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Each intersection agent observes queue lengths and waiting times on its approaches and chooses phase durations every ten seconds, with a reward penalising total waiting time and phase switches."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Average vehicle waiting time fell by 23 percent, from 48 to 37 seconds, and network throughput rose by 9 percent in peak conditions. Off-peak gains were smaller, at 11 percent waiting-time reduction, and no approach starved for more than two cycles."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "reinforcement learning"
+  }
+ },
+ {
+  "doc_id": "RP_21",
+  "title": "Predicting Material Band Gaps From Composition Alone",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Screening candidate materials usually requires expensive simulation. This study predicts the electronic band gap from chemical composition alone for 18,000 synthetic compounds."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Composition features encode element fractions and weighted statistics of atomic properties, and an ensemble of gradient-boosted trees is trained with cross-validation grouped by chemical family."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The model reached a mean absolute error of 0.31 electronvolts and an R-squared of 0.87 on held-out families. Using it to shortlist candidates enriched the fraction of compounds in the target band-gap range by a factor of 4.2."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "scientific machine learning"
+  }
+ },
+ {
+  "doc_id": "RP_22",
+  "title": "Low-Resource Sentiment Classification With Translated Training Data",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Sentiment classifiers need labelled data that low-resource languages lack. This paper translates training data from a high-resource language and adapts it for six synthetic low-resource language settings with 2,000 labelled examples each."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Translated examples are filtered by round-trip consistency, then combined with the small native labelled set at a three-to-one ratio during fine-tuning of a multilingual encoder."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Macro F1 rose from 0.58 using native data alone to 0.71 with filtered translated data. Unfiltered translation reached only 0.64, showing that roughly half the gain came from the consistency filter."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "natural language processing"
+  }
+ },
+ {
+  "doc_id": "RP_23",
+  "title": "Flood Extent Mapping From Satellite Imagery",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Rapid flood maps guide relief routing, but cloud cover and mixed pixels complicate satellite analysis. This study maps flood extent from synthetic 10-metre-resolution imagery across 14 flood events."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "A segmentation model combines optical imagery with a digital elevation model, so that low-lying pixels near known waterways need less spectral evidence to be labelled flooded."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Intersection-over-union reached 0.78 with recall of 0.85 for flooded pixels, against 0.69 IoU for imagery alone. A full regional map was produced in 22 minutes from image arrival, inside the one-hour target used by relief coordinators in the scenario."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "vision"
+  }
+ },
+ {
+  "doc_id": "RP_24",
+  "title": "Fraud Detection With Calibrated Alert Budgets",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Fraud teams can review only a fixed number of alerts per day, so detectors should be tuned to an alert budget rather than a fixed threshold. This paper studies budget-calibrated detection on a synthetic stream of 9 million transactions."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Scores are calibrated weekly so that the expected alert volume matches analyst capacity, and the threshold adapts per merchant category based on recent confirmed-fraud rates."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "At a false-positive rate of 0.1 percent the system caught 71 percent of fraud value, and alert precision rose from 0.34 to 0.52 at the same daily alert volume of 400 alerts. Catch rate on first-time fraud patterns was lower, at 54 percent."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "anomaly detection"
+  }
+ },
+ {
+  "doc_id": "RP_25",
+  "title": "Battery Degradation Forecasting From Charging Curves",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Predicting battery capacity fade helps schedule replacements before failures. This study forecasts capacity at 500 cycles from early charging curves for 640 synthetic lithium-ion cells."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Features summarise the voltage curve shape during the first 100 cycles, including the difference between cycle 100 and cycle 10 curves, and feed a regularised regression ensemble."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Forecast mean absolute error was 1.4 percentage points of capacity at 500 cycles, and the model identified the fastest-degrading decile of cells with 0.81 recall. Using only cycle-count and temperature features doubled the error to 2.9 points."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "forecasting"
+  }
+ },
+ {
+  "doc_id": "RP_26",
+  "title": "Rewriting Follow-Up Questions for Conversational Search",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Follow-up questions such as 'what about the second one?' are meaningless without conversation context. This paper rewrites follow-ups into standalone queries for a synthetic set of 5,800 multi-turn conversations."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "A sequence model rewrites the follow-up using the previous two turns, and a confidence gate falls back to concatenating the raw history when the rewrite looks unreliable."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Retrieval recall@10 for follow-up turns rose from 0.66 with raw questions to 0.79 with rewrites, close to the 0.82 achieved by human-written standalone queries. Median rewrite latency was 64 milliseconds."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "retrieval"
+  }
+ },
+ {
+  "doc_id": "RP_27",
+  "title": "Knowledge Graph Completion With Path Constraints",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Knowledge graphs are incomplete, and predicting missing links supports search and recommendation. This study completes a synthetic graph of 2.1 million triples spanning products, places, and organisations."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Embeddings are trained with a constraint that multi-hop paths between entities must be consistent with direct relations, penalising predictions that no supporting path can explain."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Hits@10 reached 0.412 against 0.355 for an unconstrained embedding baseline, and mean reciprocal rank rose from 0.261 to 0.298. Predictions came with a supporting path in 93 percent of cases, which reviewers rated as a plausible explanation 78 percent of the time."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "knowledge graphs"
+  }
+ },
+ {
+  "doc_id": "RP_28",
+  "title": "Gradient Compression for Distributed Training on Slow Links",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Distributed training across sites with slow network links spends most of its time synchronising gradients. This paper compresses gradients for training over 100-megabit links between four synthetic sites."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Gradients are sparsified to the largest 5 percent of coordinates with error feedback, and the remainder is quantised to four bits, adapting the sparsity level to measured link congestion."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Synchronisation bandwidth fell by 68 percent and end-to-end training time from 9.5 to 6.1 hours, while final accuracy stayed within 0.3 percentage points of uncompressed training. Error feedback was essential: without it, accuracy dropped by 2.1 points."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "systems"
+  }
+ },
+ {
+  "doc_id": "RP_29",
+  "title": "Active Learning for Labelling Budgets in Text Classification",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Labelling training data is expensive, so the choice of which examples to label matters. This study compares selection strategies for a synthetic support-ticket classification task with a fixed labelling budget."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "The proposed strategy combines model uncertainty with diversity clustering, labelling in batches of 200 and retraining between batches, against random and uncertainty-only selection."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "The combined strategy reached 0.90 macro F1 with 4,300 labelled examples, whereas random selection needed 11,000 labels for the same score, a saving of 61 percent. Uncertainty-only selection needed 5,600 labels and over-sampled one ambiguous category."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "machine learning methods"
+  }
+ },
+ {
+  "doc_id": "RP_30",
+  "title": "Verifying Citations in Generated Research Answers",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Abstract",
+    "body": "Synthetic sample paper: every dataset, method name, and number below is invented for demonstration. Generated answers that cite sources are only trustworthy if the citations support the claims. This paper verifies citations in answers to 1,500 synthetic research questions with known source passages."
+   },
+   {
+    "id": "§2",
+    "heading": "Method",
+    "body": "Each claim in an answer is matched against its cited passage with an entailment model, and claims scoring below a threshold are flagged for removal or re-retrieval."
+   },
+   {
+    "id": "§3",
+    "heading": "Results",
+    "body": "Citation precision reached 0.93, meaning 93 percent of surviving citations genuinely supported their claims, and the verifier caught 81 percent of unsupported claims. Applying verification reduced the unsupported-claim rate from 14.6 percent to 3.9 percent of answers."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "research-papers",
+   "topic": "retrieval"
+  }
+ }
+]

@@ -70,7 +70,8 @@ Pods become Ready when `/ready` passes: corpus loaded and, when configured, pgve
   recall, latency at your corpus size) before relying on it.
 - **Redis:** provisioned with AOF persistence; `REDIS_URL` shares
   sessions and the query cache across replicas (production image).
-  Rate limits and ephemeral uploads remain per-process.
+  With `REDIS_URL`, rate-limit counters and session uploads are
+  shared across replicas too (fake-Redis tested; live proof pending).
 - **Postgres/Redis in k8s are single-replica** (StatefulSet/Deployment
   + PVC). No replication, failover, or point-in-time recovery. For
   data you cannot lose, use managed services or operators and delete

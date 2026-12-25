@@ -1,0 +1,782 @@
+[
+ {
+  "doc_id": "LP_01",
+  "title": "Refund Policy for Annual Subscriptions",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers annual subscriptions purchased directly from the provider, including renewals charged to a saved payment method. It does not cover purchases made through third-party app stores, which follow the store's own refund rules."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "A full refund is available within 30 days of purchase or renewal, provided fewer than 10 percent of the included usage credits have been consumed. After 30 days, refunds are prorated by whole unused months, minus a processing fee of 5 percent of the remaining balance."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Refund requests are submitted from the billing page and are decided within five business days. Approved refunds are paid to the original payment method within seven business days. Accounts closed for policy violations are not eligible for prorated refunds."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "refunds"
+  }
+ },
+ {
+  "doc_id": "LP_02",
+  "title": "Cancellation Terms for Monthly Subscriptions",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy applies to monthly rolling subscriptions and to free trials that convert into monthly plans. Annual plans are governed by the separate annual subscription refund policy."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Cancellation takes effect at the end of the current billing cycle, and access continues until that date. No partial-month refunds are issued for monthly plans. A free trial cancelled before 11:59 p.m. on the final trial day incurs no charge."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Customers cancel from the account settings page and receive a confirmation email with the access end date. If a payment fails, the provider retries twice over seven days before suspending the account, and data is retained for 60 days after suspension."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "refunds"
+  }
+ },
+ {
+  "doc_id": "LP_03",
+  "title": "Data Retention and Deletion Policy",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy describes how long the provider keeps account data, usage logs, and support records, and how customers can request deletion. It applies to all consumer and business accounts."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Account data is retained while the account is active and for 24 months after closure. Usage logs are retained for 13 months, and support tickets for 36 months. Backup copies are overwritten within 90 days of deletion from live systems."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Deletion requests are completed within 45 days of identity verification. Records the provider must keep for tax or fraud-prevention purposes are exempt and are listed in the confirmation sent to the requester. Deletion is irreversible and includes exported files stored on the platform."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "privacy"
+  }
+ },
+ {
+  "doc_id": "LP_04",
+  "title": "Personal Data Sharing and Opt-Out Rights",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy explains when personal data is shared with processors and partners, and how customers can opt out of sharing for advertising purposes."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "The provider does not sell personal data. Data is shared with payment, hosting, and analytics processors under contract, and with advertising partners only where the customer has not opted out. Opting out stops advertising sharing within 15 days and does not affect service functionality."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Customers opt out from the privacy dashboard or by email, and the choice applies across devices signed in to the same account. A summary of the categories of data shared in the previous 12 months is available on request once per year at no charge."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "privacy"
+  }
+ },
+ {
+  "doc_id": "LP_05",
+  "title": "Security Deposit Return Rules for Tenancies",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy governs security deposits for residential tenancies managed by the agency, including deductions for damage, unpaid rent, and cleaning."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Deposits are capped at one month's rent and are held in a segregated account. The deposit, minus any itemised deductions, is returned within 21 days of the tenancy end date and key return. Normal wear and tear, such as faded paint, may not be deducted."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Deductions must be supported by invoices or dated photographs supplied with the statement. Tenants may dispute deductions in writing within 30 days, and undisputed amounts must still be paid by the 21-day deadline. Late returns accrue interest at 4 percent per year."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "tenancy"
+  }
+ },
+ {
+  "doc_id": "LP_06",
+  "title": "Rent Increase Notice and Caps",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy sets out how and when rent may be increased during and between residential tenancies managed by the agency."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Rent may be increased at most once in any 12-month period, with at least 60 days' written notice before the increase takes effect. Increases are capped at 5 percent of the current rent unless a tribunal or regulator approves a higher amount."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Tenants who do not accept an increase may end the tenancy on the date the increase would have applied, by giving 30 days' notice. Increases announced during a fixed term take effect only after the fixed term ends."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "tenancy"
+  }
+ },
+ {
+  "doc_id": "LP_07",
+  "title": "Repair Responsibilities and Response Times",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy divides repair responsibilities between landlord and tenant and sets response times for reported faults in managed properties."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Urgent faults affecting heating, water, sanitation, or security are attended within 72 hours, and emergency make-safe work within 24 hours. Routine repairs are completed within 14 days of report. Tenants are responsible for consumables such as light bulbs and for damage caused by misuse."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Faults are reported through the tenant portal, which issues a reference number and the applicable response deadline. If a deadline is missed, tenants may escalate to the agency manager, and rent is reduced by 10 percent for each week an urgent fault remains unresolved beyond 72 hours."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "tenancy"
+  }
+ },
+ {
+  "doc_id": "LP_08",
+  "title": "Probation Period and Notice Terms",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy applies to all new permanent employees and sets the probation period, review points, and notice required during and after probation."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Probation lasts six months, with formal reviews at the end of months two and five. During probation either side may end employment with two weeks' written notice. After probation, the notice period is one month for staff and three months for managers."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Probation may be extended once by up to three months where performance concerns are documented and shared with the employee. Pay in lieu of notice may be offered at the employer's discretion and is calculated on base salary excluding discretionary bonuses."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_09",
+  "title": "Overtime Pay and Approval Rules",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers overtime for hourly and salaried non-managerial staff, including rates, approval, and time off in lieu."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Overtime is paid at 1.5 times the base hourly rate for hours beyond 40 in a week, and at double time for hours worked on public holidays. Salaried staff below the manager grade receive overtime after 45 hours in a week."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Overtime must be approved in advance by the line manager except in emergencies, which must be reported the next business day. Employees may choose time off in lieu at the same multiplier, to be taken within 60 days. Overtime is paid in the following pay cycle."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_10",
+  "title": "Remote Work Stipend and Equipment",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy describes the monthly stipend and equipment provided to employees who work remotely at least three days per week."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Eligible employees receive a stipend of 40 dollars per month toward internet and utilities, paid with salary and not subject to receipts. The company provides a laptop, monitor, and headset, replaced on a four-year cycle."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Equipment remains company property and must be returned within 14 days of leaving, with a prepaid shipping label provided. Employees must report equipment faults within two business days; accidental damage is covered once per replacement cycle."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_11",
+  "title": "Hardware Warranty Terms",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This warranty covers hardware products sold by the provider, including defects in materials and workmanship under normal use."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "The warranty period is two years from delivery for the main unit and 12 months for batteries and accessories. Faulty units are repaired or replaced with an equivalent model at the provider's choice, and repaired units carry the longer of 90 days or the remaining original warranty."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Claims require proof of purchase and are filed through the support portal. The warranty excludes accidental damage, liquid ingress, and unauthorised modification. If a fault cannot be repaired within 30 days, the customer may choose a replacement or a refund of the purchase price."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_12",
+  "title": "Returns Policy for Consumer Electronics",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers returns of consumer electronics bought from the provider's online store, whether faulty or simply unwanted."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Unwanted items may be returned within 45 days of delivery for a refund of the purchase price. Opened items that cannot be resold as new incur a restocking fee of 10 percent, waived if the item is faulty. Return shipping is free for faulty items and charged at 6 dollars otherwise."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Refunds are issued within ten business days of the returned item passing inspection. Items returned with missing accessories are refunded minus the replacement cost of the missing parts. Hygiene-sealed items such as earbuds are returnable only if faulty or unopened."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_13",
+  "title": "Gift Card Terms and Expiry",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. These terms apply to gift cards sold by the provider in denominations from 10 to 500 dollars, in physical and digital form."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Gift cards expire five years after purchase and carry no purchase, activation, or inactivity fees. Balances under 5 dollars may be redeemed for cash where required by law. Gift cards cannot be used to buy other gift cards."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Lost physical cards are replaced only with proof of purchase and the card number, and any balance already spent cannot be restored. Digital cards are reissued to the original email address on request. The provider may freeze a card suspected of fraud pending investigation."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_14",
+  "title": "Service Uptime Commitment and Credits",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This commitment applies to paid business plans and defines the monthly uptime target, how uptime is measured, and the service credits payable when the target is missed."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "The provider commits to 99.9 percent monthly uptime, measured by external probes at one-minute intervals and excluding scheduled maintenance announced at least 72 hours ahead. Credits are 10 percent of the monthly fee below 99.9 percent, 25 percent below 99.0 percent, and 50 percent below 95.0 percent."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Credits must be claimed within 30 days of the affected month and are applied to the next invoice; they are not payable in cash. Total credits in a month cannot exceed 50 percent of that month's fee, and credits are the exclusive remedy for downtime."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "service terms"
+  }
+ },
+ {
+  "doc_id": "LP_15",
+  "title": "Price Change Notice for Subscriptions",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy explains how subscription price changes are announced and the options available to customers who do not accept a new price."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Price increases are announced at least 30 days before they take effect, by email and an in-account notice showing the old and new prices. Customers on annual plans keep their current price until renewal."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Customers may cancel before the increase takes effect and receive a prorated refund for any prepaid period beyond the cancellation date. Continued use after the effective date counts as acceptance. Price decreases apply automatically from the next billing cycle."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "service terms"
+  }
+ },
+ {
+  "doc_id": "LP_16",
+  "title": "Account Termination and Data Export",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers voluntary account closure, termination by the provider, and the window for exporting data afterwards."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Customers may close an account at any time, effective at the end of the paid period. After closure, data remains exportable for 30 days in standard formats including CSV and JSON, after which it is deleted under the retention policy."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "The provider may terminate accounts for material policy breaches with 14 days' notice, or immediately for fraud or security threats. Export remains available during the notice period except where the account was terminated for fraud. Prepaid fees are refunded prorated when the provider terminates without cause."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "service terms"
+  }
+ },
+ {
+  "doc_id": "LP_17",
+  "title": "Cookie Consent and Tracking Choices",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy describes the cookies and similar technologies used on the provider's websites and how visitors control them."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Essential cookies required for sign-in and security are always active. Analytics and advertising cookies are set only after consent, and consent choices are remembered for 12 months before visitors are asked again."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Visitors can change or withdraw consent at any time from the cookie settings link in the page footer, and withdrawal takes effect immediately for future page loads. Rejecting non-essential cookies does not limit access to any content."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "privacy"
+  }
+ },
+ {
+  "doc_id": "LP_18",
+  "title": "Privacy Protections for Younger Users",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy applies to accounts belonging to users under 16 years of age and to the consent required from a parent or guardian."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Accounts for users under 16 require verified parental consent, collected through a signed form or a one-dollar card verification refunded immediately. Advertising personalisation and location sharing are disabled for these accounts by default and cannot be enabled."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Parents may review, export, or delete the account's data at any time, with requests completed within 30 days. When a user turns 16, the account converts to a standard account after notice to both the user and the consenting parent."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "privacy"
+  }
+ },
+ {
+  "doc_id": "LP_19",
+  "title": "Parental Leave Entitlement",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy sets out paid parental leave for employees who become parents through birth, adoption, or surrogacy, in addition to any statutory minimum."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Employees with at least 12 months' service receive 16 weeks of leave paid at 80 percent of base salary, followed by up to 20 additional weeks unpaid. Leave may start up to four weeks before the expected arrival date and must end within 12 months of it."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Employees give at least eight weeks' notice of the intended start date where practicable. Keeping-in-touch days, up to ten, are paid at the normal daily rate and do not break the leave period. The same role or an equivalent one is held open for the full leave duration."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_20",
+  "title": "Sick Leave Accrual and Certification",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers paid sick leave accrual, carry-over, and the evidence required for longer absences."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Sick leave accrues at one day per month of service, up to a maximum balance of 12 days. Unused sick leave carries over within that cap but is not paid out on leaving. The first three days of each absence are paid at full salary; days four to thirty are paid at 75 percent."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Absences longer than three consecutive days require a medical certificate, submitted within five days of returning. Managers may request a return-to-work meeting after any absence of ten days or more. Sick leave may be used for medical appointments with two days' notice."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_21",
+  "title": "Early Termination of a Tenancy",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers ending a fixed-term tenancy early, including break fees and the duty to re-let the property."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Tenants may end a fixed term early by giving 60 days' written notice and paying a break fee equal to one month's rent, reduced by half if a replacement tenant is found within the notice period. The agency must actively market the property within five business days of notice."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "The break fee does not apply where the tenancy ends because of domestic violence, serious illness, or the landlord's breach, each evidenced in writing. Rent remains payable until the earlier of the notice end date or a new tenancy start."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "tenancy"
+  }
+ },
+ {
+  "doc_id": "LP_22",
+  "title": "Pets and Guests in Managed Properties",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy sets the conditions for keeping pets and hosting long-stay guests in properties managed by the agency."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "One pet is permitted with written approval, which may not be unreasonably withheld, and a refundable pet deposit of 300 dollars. Assistance animals require no deposit and no approval. Guests may stay up to 21 nights in any 60-day period without approval; longer stays require the guest to be added to the tenancy."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Tenants are liable for pet damage beyond normal wear and tear, deducted from the pet deposit first. Approval for a second pet is assessed on property size and is answered within 14 days."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "tenancy"
+  }
+ },
+ {
+  "doc_id": "LP_23",
+  "title": "Damaged or Faulty Delivery Remedies",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy applies when goods arrive damaged, faulty, or materially different from their description."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Customers report damage within 14 days of delivery with photographs, and choose a free replacement, repair, or full refund including original shipping charges. Replacements are dispatched within three business days of the report, without waiting for the damaged item to be returned first."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "The provider arranges and pays for collection of the damaged item. If the same fault recurs on the replacement, the customer may insist on a refund rather than a second replacement. Reports after 14 days are handled under the hardware warranty."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_24",
+  "title": "Event Ticket Refund Tiers",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy covers tickets for events sold through the provider's box office, including cancellations, postponements, and changes of mind."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Tickets for cancelled events are refunded in full, including booking fees, within 14 days of the cancellation announcement. For postponed events, tickets remain valid for the new date or may be refunded within 30 days of the announcement. Change-of-mind refunds are available up to seven days before the event, minus a fee of 15 percent."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Refunds go to the original payment method. Tickets bought from resale listings follow the resale marketplace's terms instead. If an event's headline act changes, ticket holders have 14 days to claim a full refund."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_25",
+  "title": "Gym Membership Freeze and Cancellation",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. These terms apply to monthly and annual gym memberships, including freezing membership during illness, travel, or pregnancy."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Memberships may be frozen for up to three months in any 12-month period at a fee of 10 dollars per frozen month, with the annual term extended by the frozen period. Monthly memberships cancel with 30 days' notice; annual memberships cancel early only for relocation beyond 25 kilometres or certified medical reasons."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Freeze requests take effect from the next billing date and require seven days' notice. Medical freezes beyond three months are free with a certificate. Cancellation confirmation is issued by email within two business days."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ },
+ {
+  "doc_id": "LP_26",
+  "title": "Software Licence Seats and Audits",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy governs seat-based software licences for business customers, including how seats are counted and how licence audits work."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "A seat is required for each named user who accesses the software in a calendar month, and shared logins are not permitted. Customers may true up additional seats at the contracted rate within 30 days of an audit finding."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Audits occur at most once per year with 30 days' notice and are conducted on usage logs rather than on customer systems. Under-licensing above 5 percent of seats incurs back fees plus interest at 1 percent per month; below that threshold only back fees apply."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "service terms"
+  }
+ },
+ {
+  "doc_id": "LP_27",
+  "title": "Data Breach Notification Commitments",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy commits the provider to notification timelines and support measures if personal data is exposed in a security incident."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Affected customers are notified within 72 hours of the provider confirming that personal data was accessed, with a description of the data categories involved. Business customers receive notice within 48 hours so they can meet their own obligations."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Where passwords or financial data are involved, the provider forces password resets and offers 24 months of credit monitoring at no charge. A public incident report follows within 30 days, describing root cause and remediation."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "privacy"
+  }
+ },
+ {
+  "doc_id": "LP_28",
+  "title": "Workplace Complaint Investigation Process",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy describes how complaints of harassment, discrimination, or bullying are reported and investigated."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Complaints may be raised with a manager, human resources, or an external reporting line, and anonymous reports are accepted. Investigations begin within five business days and conclude within 20 business days unless the investigator documents why more time is needed."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Both parties may bring a support person to meetings, and retaliation against complainants or witnesses is itself a disciplinary offence. Outcomes are communicated in writing, with an appeal available within ten business days to a reviewer not involved in the original investigation."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_29",
+  "title": "Confidentiality Obligations After Employment",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. This policy summarises confidentiality duties during employment and after it ends, including what counts as confidential information."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Employees must not disclose trade secrets, customer lists, pricing models, or unreleased product plans. The duty continues for two years after employment ends for general confidential information, and indefinitely for trade secrets."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Employees return or certify deletion of company documents within seven days of their final day. The policy does not restrict reporting suspected wrongdoing to regulators or discussing pay and working conditions with colleagues."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "employment"
+  }
+ },
+ {
+  "doc_id": "LP_30",
+  "title": "Instalment Plan Late Fees and Grace Period",
+  "sections": [
+   {
+    "id": "§1",
+    "heading": "Scope",
+    "body": "Synthetic sample policy: every term, date, and amount below is invented for demonstration and is not legal advice. These terms apply to buy-now-pay-later instalment plans offered at checkout for purchases between 50 and 2,000 dollars."
+   },
+   {
+    "id": "§2",
+    "heading": "Key terms",
+    "body": "Plans split the price into four interest-free instalments due every two weeks. A grace period of ten days applies to each instalment, after which a late fee of 25 dollars is charged, capped at 15 percent of the purchase price in total late fees."
+   },
+   {
+    "id": "§3",
+    "heading": "Process and exceptions",
+    "body": "Customers in financial hardship may pause a plan for up to 60 days once per plan, with no fee and no effect on their eligibility for future plans if the pause is agreed before a payment is missed. Missed payments beyond 30 days may be reported to credit bureaus."
+   }
+  ],
+  "metadata": {
+   "synthetic": true,
+   "sample": "legal-policies",
+   "category": "consumer"
+  }
+ }
+]
