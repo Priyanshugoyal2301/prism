@@ -34,7 +34,7 @@ tested, not when they're demoed once.
   slim BM25-only image for 512 MB instances
 - [x] **Telemetry & metrics** — per-stage structured events, `/metrics`
   aggregates, replayable scenarios, latency benchmark
-- [x] **Test suite** — 218 tests (`pytest -q`)
+- [x] **Test suite** — 219 tests (`pytest -q`)
 
 ## Next
 

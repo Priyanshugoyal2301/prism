@@ -95,7 +95,7 @@ Until then, run separate instances for separate sensitivity levels.
 
 **How do I run the tests?**
 `pip install pytest httpx` (plus the runtime deps), then `pytest -q` —
-218 tests covering ingestion, transports, voice-live behaviour, the
+219 tests covering ingestion, transports, voice-live behaviour, the
 verifier, sessions and hardening. CI runs them on Python 3.11 and 3.12.
 
 **Can I call prism from my own app?**

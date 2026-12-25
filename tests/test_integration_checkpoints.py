@@ -154,3 +154,14 @@ def test_notion_zip_upload_via_api(client):
         "question": "How often does the office wifi password rotate?",
         "session_id": sid})
     assert "90 days" in r.json()["answer"]
+
+
+def test_metrics_counts_rules_only_turn(client):
+    before = client.get("/metrics.json").json()["total_turns"]
+    r = client.post("/ask", json={
+        "session_id": str(uuid.uuid4()),
+        "question": "How many days of earned leave carry forward?"})
+    assert r.status_code == 200, r.text
+    after = client.get("/metrics.json").json()
+    assert after["total_turns"] == before + 1
+    assert after["avg_e2e_ms"] > 0

@@ -200,7 +200,7 @@ frontend/index.html  single-file live console (no build step)
 sample_docs/       4 example documents to ingest
 data/corpus/       bundled 216-document demo knowledge base
 bench/             latency benchmark + replayable scenarios
-tests/             pytest suite (218 tests)
+tests/             pytest suite (219 tests)
 ```
 
 Next: [configuration.md](configuration.md) ·

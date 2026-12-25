@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="218 tests" src="https://img.shields.io/badge/tests-218%20passing-brightgreen">
+  <img alt="219 tests" src="https://img.shields.io/badge/tests-219%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -210,7 +210,7 @@ Kubernetes manifests in `k8s/`. Guides: [docs/production.md](docs/production.md)
 [docs/scaling.md](docs/scaling.md).
 
 Honest status: the production layer is code-complete and tested against
-fake DB/Redis layers (218 tests); it has **not** been load-tested
+fake DB/Redis layers (219 tests); it has **not** been load-tested
 against live Postgres/Redis/a cluster in CI. Stage it — schema, ingest,
 recall, `bench/load.py` — before trusting it with real traffic.
 Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
@@ -382,7 +382,7 @@ Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
 Small, focused pull requests are the fastest to merge. The ground rules in
 one line each: citations are sacred, degrade don't die, honest numbers, no
-secrets in the repo. Setup, tests (218 of them — `pytest -q`) and the full
+secrets in the repo. Setup, tests (219 of them — `pytest -q`) and the full
 rules: [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature ideas use
 the [issue templates](https://github.com/Priyanshugoyal2301/prism/issues/new/choose).
 

@@ -9,7 +9,7 @@
 - Cited-answer export as Markdown/PDF; sample-library picker in the
   console; Upload documents button + drop-anywhere upload.
 - Redis-shared rate limiting and cross-replica session uploads
-  (fake-Redis tested; live staging proof still pending); 218 tests.
+  (fake-Redis tested; live staging proof still pending); 219 tests.
 - Browser drag-and-drop upload (txt/md/pdf/docx/html): ephemeral
   per-session corpus with strict limits and clear/reset.
 - Named collections via CLI and API, optional per-collection tokens.

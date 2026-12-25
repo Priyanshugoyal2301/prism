@@ -338,6 +338,14 @@ class GroundedSynthesiser:
                 ttft_ms=round(ttft_ms, 2),
                 mode="extractive",
             )
+            await tel.emit(
+                TelemetryEventType.SYNTHESIS_DONE,
+                session_id,
+                mode="extractive",
+                ttft_ms=round(ttft_ms, 2),
+                e2e_ms=round((time.perf_counter() - t0) * 1000, 2),
+                cost_usd=0.0,
+            )
             return claims, "", ttft_ms
 
         try:
@@ -390,6 +398,13 @@ class GroundedSynthesiser:
 
             claims = _parse_claims_from_llm(data, sub_query_map)
             uncertainty = data.get("uncertainty", "")
+            await tel.emit(
+                TelemetryEventType.SYNTHESIS_DONE,
+                session_id,
+                mode="llm",
+                ttft_ms=round(ttft_ms, 2),
+                e2e_ms=round((time.perf_counter() - t0) * 1000, 2),
+            )
             return claims, uncertainty, ttft_ms
 
         except RulesOnlyModeError:
