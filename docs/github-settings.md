@@ -31,7 +31,7 @@ ask you to update the branch — click **Update branch**, wait for checks):
 5. **sentence-transformers ≥6.3.0** — embeddings only; same, local/full install.
 
 The pins in `requirements.lock` / `requirements-deploy.txt` already match
-these versions and the full test suite (245 tests) passes on them, so these
+these versions and the full test suite (256 tests) passes on them, so these
 merges should be uneventful. If a PR conflicts because the pins already
 moved, close it with a comment instead of forcing it.
 

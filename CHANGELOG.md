@@ -18,7 +18,7 @@
   bounded, parser expansion caps tightened (docx/zip/csv), parsing
   runs off the event loop, pgvector re-ingest deletes stale rows,
   and the console token lives in sessionStorage under a hash-based
-  script CSP. 245 tests.
+  script CSP. 256 tests.
 - Per-user accounts & ACLs: register/login, owner-only collections,
   read sharing, anonymous demo unchanged (`ACCOUNTS_PATH` to persist).
 - Scale measurements published (BM25 at 5k/25k/100k chunks, measured).

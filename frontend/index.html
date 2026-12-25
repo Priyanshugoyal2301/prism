@@ -70,15 +70,15 @@ nav.anchors a:hover{color:var(--signal-ink)}
 .banner b{letter-spacing:.12em;text-transform:uppercase;font-size:10.5px}
 
 /* ---------- hero ---------- */
-.hero{padding:64px 0 0}
+.hero{padding:26px 0 0}
 .hero .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--signal-ink);display:flex;align-items:center;gap:12px;margin:0}
 .hero .kicker::after{content:"";height:1px;background:var(--line-2);flex:1}
 .hero h1{
-  font-size:clamp(38px,5.6vw,68px);line-height:1.04;letter-spacing:-.028em;font-weight:700;
+  font-size:clamp(30px,4vw,44px);line-height:1.04;letter-spacing:-.028em;font-weight:700;
   margin:22px 0 0;max-width:15.5em;text-wrap:balance;
 }
 .hero h1 .serif-i{color:var(--signal);letter-spacing:-.01em}
-.hero .sub{margin:22px 0 0;max-width:62ch;font-size:17.5px;color:var(--ink-2)}
+.hero .sub{margin:12px 0 0;max-width:72ch;font-size:16px;color:var(--ink-2)}
 .hero .sub b{color:var(--ink);font-weight:600}
 .hero .author{margin-top:18px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink-2)}
 .hero .author b{color:var(--ink);font-weight:600}
@@ -102,7 +102,7 @@ body.streaming .wave-bars i{animation:wavepulse 1.15s ease-in-out infinite alter
 .proof .lab .fine{color:var(--ink-3);text-transform:none;letter-spacing:.02em}
 
 /* ---------- sections ---------- */
-section{padding:56px 0 0}
+section{padding:28px 0 0}
 .sec-head{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:12px}
 .sec-head .idx{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--signal-ink)}
 .sec-head h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.02em;margin:0;font-weight:700}
@@ -112,7 +112,7 @@ section{padding:56px 0 0}
 .sec-lede .mono{font-size:13px;color:var(--ink)}
 
 /* ---------- bench ---------- */
-.bench{display:grid;grid-template-columns:348px minmax(0,1fr);margin-top:26px;border:1px solid var(--ink);background:var(--card)}
+.bench{display:grid;grid-template-columns:348px minmax(0,1fr);margin-top:16px;border:1px solid var(--ink);background:var(--card)}
 .console{border-right:1px solid var(--line);padding:22px 22px 24px;display:flex;flex-direction:column;gap:18px;background:var(--paper);min-width:0}
 .field label,.field .lab{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-2);margin-bottom:8px}
 .field .lab .hint,.field label .hint{color:var(--ink-3);text-transform:none;letter-spacing:.02em}
@@ -241,7 +241,7 @@ select{
 }
 .pulse.violet{background:var(--violet);box-shadow:0 0 0 4px rgba(109,74,200,.18),0 0 14px rgba(109,74,200,.55)}
 
-.answer{border-top:1px solid var(--ink);padding:20px 24px 22px;background:var(--paper)}
+.answer{padding:16px 24px 18px;background:var(--paper)}
 .answer .a-head{display:flex;align-items:baseline;gap:12px;font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-2);flex-wrap:wrap}
 .answer .a-head .a-ver{color:var(--signal-ink);font-weight:600}
 .answer .a-body{margin-top:10px;font-size:16.5px;line-height:1.65;max-width:78ch;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -475,6 +475,30 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
   .bench-bar .bb-sub{display:none}
 }
 
+
+/* ---------- simple first-visit UX ---------- */
+.header-auth{margin-left:14px;display:flex;align-items:center;gap:8px}
+.header-user{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.try-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 14px}
+.try-step{border:1px solid var(--line);border-radius:14px;padding:10px 14px;background:rgba(255,255,255,.55)}
+.try-step b{display:block;font-size:15px;margin-bottom:4px}
+.try-step span{color:var(--ink-2);font-size:13.5px;line-height:1.5}
+.try-step .n{font-family:var(--mono);color:var(--signal-ink);font-size:11px;letter-spacing:.12em}
+.advanced-toggle{margin:18px 0 6px}
+.modal-backdrop{position:fixed;inset:0;background:rgba(26,23,18,.45);display:flex;align-items:center;justify-content:center;z-index:120;padding:18px}
+.modal-backdrop[hidden]{display:none}
+.modal{background:#FFFDF8;border:1px solid var(--line);border-radius:18px;max-width:380px;width:100%;padding:24px;box-shadow:0 24px 60px rgba(26,23,18,.25)}
+.modal h2{margin:0 0 6px;font-size:22px}
+.modal p{color:var(--ink-2);font-size:14px;line-height:1.55}
+.modal label{display:block;font-size:13px;margin:14px 0 6px}
+.modal input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.modal .controls{margin-top:18px;flex-wrap:wrap}
+.download-wrap{position:relative;margin-left:auto}
+.download-menu{position:absolute;right:0;top:calc(100% + 6px);background:#FFFDF8;border:1px solid var(--line);border-radius:12px;padding:8px;z-index:30;box-shadow:0 16px 40px rgba(26,23,18,.18);min-width:230px}
+.download-menu[hidden]{display:none}
+.download-menu button{display:block;width:100%;text-align:left;margin:2px 0}
+.download-note{font-size:12px;color:var(--ink-2);padding:6px 8px;line-height:1.5}
+@media (max-width:640px){.try-steps{grid-template-columns:1fr}.header-auth{margin-left:6px}.top-in{gap:8px}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -490,13 +514,18 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
       <b>prism</b><span>streaming retrieval</span>
     </a>
     <nav class="anchors" aria-label="Sections">
-      <a href="#bench">Bench</a><a href="#telemetry">Telemetry</a><a href="#replay">Replay</a><a href="#how">How it works</a>
+      <a href="#bench">Try it</a><a href="#how">How it works</a>
     </nav>
     <div class="readouts" aria-label="Backend status">
       <span class="ro"><span class="dot" id="statusDot" aria-hidden="true"></span><span id="statusText">connecting…</span></span>
       <span class="ro mode"><span class="k">mode</span><span id="modeReadout">—</span></span>
       <span class="ro corpus"><span class="k">corpus</span><span id="corpusReadout">—</span></span>
       <span class="ro ver"><span class="k">ver</span><span id="versionReadout">—</span></span>
+    </div>
+    <div class="header-auth">
+      <span class="header-user" id="headerUser" hidden></span>
+      <button type="button" class="btn ghost small" id="headerAuthBtn">Sign in</button>
+      <button type="button" class="btn ghost small" id="logoutBtn" hidden>Sign out</button>
     </div>
   </div>
 </header>
@@ -517,80 +546,33 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
   <div class="hero" id="hero">
     <p class="kicker">Streaming live RAG · bench instrument 04</p>
     <h1>It starts retrieving <span class="serif-i">before</span> you finish speaking.</h1>
-    <p class="sub">prism listens to a question as it arrives, chunk by chunk. A controller decides
-      <b>mid-utterance</b> whether retrieval is worth starting, the question splits into sub-queries,
-      and every claim in the answer carries a citation that a verifier has checked against the source text.
-      Add a detail late, and only the affected claims are re-retrieved and patched — <b>v1 becomes v2</b>, with the diff on show.</p>
-    <p class="author"><b>Priyanshu Goyal</b></p>
-    <div class="hero-cta">
-      <button type="button" class="btn cta" id="heroCta">Try the live demo &#8595;</button>
-      <span class="cta-note">no scrolling hunt — <b>type or speak</b> at the bench,<br>retrieval fires mid-sentence</span>
-    </div>
+    <p class="sub">Speak or type a question — prism searches your documents <b>while you are still asking</b>
+      and answers with citations you can check. <span class="author">by <b>Priyanshu Goyal</b></span></p>
 
 
-    <div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack">
-      <span><b>controller</b> WAIT → RETRIEVE mid-utterance</span><i>◆</i>
-      <span><b>decomposer</b> one question · several beams</span><i>◆</i>
-      <span><b>retrieval</b> BM25 + BGE/FAISS · RRF fusion</span><i>◆</i>
-      <span><b>verifier</b> every claim checked against its citation</span><i>◆</i>
-      <span><b>late detail</b> v1 → v2 patch · diff on show</span><i>◆</i>
-      <span><b>latency</b> ~160 ms · offline replay · n=3 · rules-only</span><i>◆</i>
-    </div></div>
-    <div class="wave" aria-hidden="true">
-      <div class="wave-bars" id="waveBars"></div>
-      <div class="wave-cap"><span>transcript stream · chunked input</span><span class="hot">retrieval fires here — before the final chunk</span><span>utterance end</span></div>
-    </div>
-
-    <div class="proof" aria-label="Measured results">
-      <div class="cell"><div class="num">~<span data-count="160">160</span><small> ms</small></div><div class="lab">End-to-end latency<br><span class="fine">offline replay · n=3 · rules-only mode</span></div></div>
-      <div class="cell"><div class="num"><span data-count="46">46</span></div><div class="lab">Tests passing<br><span class="fine">controller · fusion · verifier · session</span></div></div>
-      <div class="cell"><div class="num stack">BM25+BGE+FAISS</div><div class="lab">Hybrid retrieval<br><span class="fine">lexical + dense, fused with RRF</span></div></div>
-      <div class="cell"><div class="num"><span data-count="0">0</span></div><div class="lab">Hallucinated citations<br><span class="fine">verifier-enforced, claim by claim</span></div></div>
-    </div>
   </div>
 
 
-    <div class="arch" aria-label="Architecture at a glance">
-      <div class="arch-head"><span><b>Architecture</b> · one pass, no stage waits</span><span>chunk → cited answer</span></div>
-      <div class="arch-flow">
-        <div class="arch-node" style="--nodec:#D9481C"><span class="a-idx">STAGE 01</span><h3>Controller</h3>
-          <p>Scores each chunk for intent stability and fires retrieval before the sentence ends — or suppresses it for repeats.</p>
-          <div class="a-io">in · transcript chunks<br>out · WAIT / RETRIEVE / NO_RETRIEVAL</div></div>
-        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
-        <div class="arch-node" style="--nodec:#D9930D"><span class="a-idx">STAGE 02</span><h3>Decomposer</h3>
-          <p>Splits a compound question into independent sub-queries — one beam in, a spectrum out.</p>
-          <div class="a-io">in · stable intent<br>out · 1..N sub-queries</div></div>
-        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
-        <div class="arch-node" style="--nodec:#0E7C7B"><span class="a-idx">STAGE 03</span><h3>Hybrid retrieval</h3>
-          <p>BM25 for exact terms, BGE embeddings in FAISS for meaning, merged by reciprocal rank fusion.</p>
-          <div class="a-io">in · sub-queries<br>out · ranked evidence chunks</div></div>
-        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
-        <div class="arch-node" style="--nodec:#6D4AC8"><span class="a-idx">STAGE 04</span><h3>Citation verifier</h3>
-          <p>Checks every claim against its cited chunk; unsupported claims are dropped or flagged, never dressed up.</p>
-          <div class="a-io">in · claims + citations<br>out · verified answer v1 → v2</div></div>
-      </div>
-    </div>
-
   <section id="bench" aria-labelledby="benchH">
     <div class="sec-head">
-      <span class="idx">01</span><h2 id="benchH">The <span class="serif-i">bench</span></h2>
+      <span class="idx">01</span><h2 id="benchH">Try <span class="serif-i">prism</span></h2>
       <span class="note">live over websocket · /ws/stream<br>one beam per sub-query</span>
     </div>
-    <p class="sec-lede">Type a question and stream it. It is sent in word-group chunks, the way speech arrives.
-      Watch the controller chip: <span class="mono">WAIT</span> while intent is incomplete,
-      <span class="mono">RETRIEVE</span> the moment a stable intent forms,
-      <span class="mono">NO_RETRIEVAL</span> when a repeat needs no new evidence.
-      Each sub-query leaves the prism as its own beam and lands on the document card it produced.</p>
+    <div class="try-steps" aria-label="How to test prism in three steps">
+      <div class="try-step"><span class="n">STEP 1</span><b>Choose documents</b><span>Use the sample library below, or upload your own files. Nothing to install, no account needed.</span></div>
+      <div class="try-step"><span class="n">STEP 2</span><b>Ask</b><span>Tap <b>Speak</b> and talk, or type a question and press <b>Ask</b>. Documents are searched while you speak.</span></div>
+      <div class="try-step"><span class="n">STEP 3</span><b>Read the cited answer</b><span>Every part of the answer shows which document it came from, so you can check it.</span></div>
+    </div>
 
     <div class="bench">
       <div class="console">
         <div class="field">
-          <label for="question">Question <span class="hint">— streamed in 3–5 chunks</span></label>
+          <label for="question">Your question</label>
           <textarea id="question" rows="4">I need to plan a customer workshop in Pune for 30 people, and I need the cancellation policy and the catering options.</textarea>
         </div>
 
         <div class="field">
-          <span class="lab" id="samplesLab">Sample inputs</span>
+          <span class="lab" id="samplesLab">Or tap an example question</span>
           <div class="samples" role="group" aria-labelledby="samplesLab">
             <button type="button" data-sample="pune"><span class="s-idx">S·1</span><span>Workshop in Pune — venue, cancellation, catering</span><span class="s-tag">multi-intent</span></button>
             <button type="button" data-sample="trip"><span class="s-idx">S·2</span><span>Reimbursement policy for a business trip</span><span class="s-tag">single intent</span></button>
@@ -599,7 +581,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         </div>
 
         <div class="controls">
-          <button type="button" class="btn" id="streamBtn">Stream ▸</button>
+          <button type="button" class="btn" id="streamBtn">Ask ▸</button>
           <button type="button" class="btn ghost" id="micBtn" aria-pressed="false"
             title="Speak — documents fetch live as you talk, no send step"><span class="mic-dot" aria-hidden="true"></span><span id="micLabel">Speak</span></button>
           <button type="button" class="btn ghost" id="uploadBtn"
@@ -639,36 +621,26 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           </div>
           <p class="upload-status" id="sampleStatus" role="status" aria-live="polite"></p>
         </div>
-        <div class="field">
-          <span class="lab">Your account <span class="hint">— optional; keeps your collections private to you</span></span>
-          <div class="controls">
-            <input type="text" id="authUser" placeholder="username" autocomplete="username" style="max-width:150px">
-            <input type="password" id="authPass" placeholder="password" autocomplete="current-password" style="max-width:150px">
-            <button type="button" class="btn ghost small" id="loginBtn">Sign in</button>
-            <button type="button" class="btn ghost small" id="registerBtn">Create account</button>
-            <button type="button" class="btn ghost small" id="logoutBtn" hidden>Sign out</button>
-          </div>
-          <p class="upload-status" id="authStatus" role="status" aria-live="polite"></p>
-          <div class="controls">
-            <button type="button" class="btn ghost small" id="exportMdBtn" disabled>Export answer (Markdown)</button>
-            <button type="button" class="btn ghost small" id="exportPdfBtn" disabled>Export answer (PDF)</button>
-          </div>
-        </div>
         <div class="voice-row">
           <label class="speak-toggle" id="speakToggleWrap" title="Read the finished answer aloud">
             <input type="checkbox" id="speakToggle"> Speak answer
           </label>
-          <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">listening + fetching live</span></span>
+          <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">Searching while you speak…</span></span>
           <span class="voice-note" id="voiceNote" role="status" aria-live="polite"></span>
         </div>
         <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
 
 
 
+        <div class="advanced-toggle">
+          <button type="button" class="btn ghost small" id="advancedBtn" aria-expanded="false">Advanced options ▸</button>
+          <span class="hint">add a detail after the answer, connection details, metrics</span>
+        </div>
+        <div id="advancedPanel" hidden>
         <div class="rule" aria-hidden="true"></div>
 
         <div class="field">
-          <label for="lateInput">Late detail <span class="hint">— arrives after the answer</span></label>
+          <label for="lateInput">Add a detail <span class="hint">— after the answer, e.g. a change or correction</span></label>
           <input type="text" id="lateInput" value="Actually, the trip was international and the booking was made after travel.">
           <p class="late-note">Type a change after the answer — e.g. “actually 45 people, vegetarian only”.
             It re-enters along the <b>dashed violet beam</b>; only the claims it touches are
@@ -676,7 +648,8 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
             No answer yet? It runs the question above first, then patches it.</p>
         </div>
         <div class="controls">
-          <button type="button" class="btn violet" id="lateBtn">Send late detail</button>
+          <button type="button" class="btn violet" id="lateBtn">Add this detail</button>
+        </div>
         </div>
       </div>
 
@@ -690,8 +663,30 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         </div>
 
 
+        <div class="answer">
+          <div class="a-head"><span>Answer</span><span class="a-ver" id="answerVer"></span><span id="answerMeta"></span>
+          <span class="download-wrap">
+            <button type="button" class="btn ghost small" id="downloadBtn" disabled>Download answer</button>
+            <span class="download-menu" id="downloadMenu" hidden>
+              <span class="download-note">Includes your question, the answer and its sources.</span>
+              <button type="button" class="btn ghost small" id="exportCopyBtn" disabled>Copy — paste anywhere</button>
+              <button type="button" class="btn ghost small" id="exportMdBtn" disabled>Markdown (.md) — plain text file</button>
+              <button type="button" class="btn ghost small" id="exportPdfBtn" disabled>PDF — ready to share/print</button>
+              <span class="download-note">Note: Hindi and other non-Latin text may not render in the PDF — use Copy or Markdown for those.</span>
+            </span>
+          </span></div>
+          <div class="a-body empty" id="answerBody" aria-live="polite">No answer yet — ask above and the cited answer lands here. Source cards appear below it.</div>
+          <div class="cites" id="answerCites" style="margin-top:12px"></div>
+          <p class="a-unc" id="answerUnc"></p>
+        </div>
+
+        <div class="diff" id="diffPanel" aria-label="Answer patch diff">
+          <div class="d-head" id="diffHead">Patch</div>
+          <p class="d-sum" id="diffSummary"></p>
+          <div id="diffOps"></div>
+        </div>
         <div class="heat-legend" aria-label="Citation support legend">
-          <span>Citation support</span><span>weak</span><span class="heat-scale" aria-hidden="true"></span><span>strong</span>
+          <span>Word match with source</span><span>weak</span><span class="heat-scale" aria-hidden="true"></span><span>strong</span>
           <span class="sw"><i style="background:#D9481C"></i>transcript in</span>
           <span class="sw"><i style="background:#0E7C7B"></i>sub-query beam</span>
           <span class="sw"><i style="background:#6D4AC8"></i>late-detail patch</span>
@@ -702,22 +697,52 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <div class="cards" id="cards" aria-label="Sub-query evidence cards"></div>
         </div>
 
-        <div class="answer">
-          <div class="a-head"><span>Answer</span><span class="a-ver" id="answerVer"></span><span id="answerMeta"></span></div>
-          <div class="a-body empty" id="answerBody" aria-live="polite">No answer yet. The first verified answer lands here, with its citations on the cards above.</div>
-          <div class="cites" id="answerCites" style="margin-top:12px"></div>
-          <p class="a-unc" id="answerUnc"></p>
-        </div>
-
-        <div class="diff" id="diffPanel" aria-label="Answer patch diff">
-          <div class="d-head" id="diffHead">Patch</div>
-          <p class="d-sum" id="diffSummary"></p>
-          <div id="diffOps"></div>
-        </div>
       </div>
     </div>
   </section>
 
+    <div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack">
+      <span><b>controller</b> WAIT → RETRIEVE mid-utterance</span><i>◆</i>
+      <span><b>decomposer</b> one question · several beams</span><i>◆</i>
+      <span><b>retrieval</b> keyword search in this demo · dense optional self-hosted</span><i>◆</i>
+      <span><b>verifier</b> every claim checked against its citation</span><i>◆</i>
+      <span><b>late detail</b> v1 → v2 patch · diff on show</span><i>◆</i>
+      <span><b>latency</b> ~160 ms · offline replay · n=3 · rules-only</span><i>◆</i>
+    </div></div>
+    <div class="wave" aria-hidden="true">
+      <div class="wave-bars" id="waveBars"></div>
+      <div class="wave-cap"><span>transcript stream · chunked input</span><span class="hot">retrieval fires here — before the final chunk</span><span>utterance end</span></div>
+    </div>
+
+    <div class="proof" aria-label="Measured results">
+      <div class="cell"><div class="num">~<span data-count="160">160</span><small> ms</small></div><div class="lab">End-to-end latency<br><span class="fine">offline replay · n=3 · rules-only mode</span></div></div>
+      <div class="cell"><div class="num"><span data-count="256">256</span></div><div class="lab">Tests passing<br><span class="fine">controller · fusion · verifier · session</span></div></div>
+      <div class="cell"><div class="num stack">Keyword search</div><div class="lab">In this demo<br><span class="fine">meaning-based dense search is optional when self-hosted</span></div></div>
+      <div class="cell"><div class="num stack">Cited</div><div class="lab">Every claim<br><span class="fine">word-checked against its source text</span></div></div>
+    </div>
+
+    <div class="arch" aria-label="Architecture at a glance">
+      <div class="arch-head"><span><b>Architecture</b> · one pass, no stage waits</span><span>chunk → cited answer</span></div>
+      <div class="arch-flow">
+        <div class="arch-node" style="--nodec:#D9481C"><span class="a-idx">STAGE 01</span><h3>Controller</h3>
+          <p>Scores each chunk for intent stability and fires retrieval before the sentence ends — or suppresses it for repeats.</p>
+          <div class="a-io">in · transcript chunks<br>out · WAIT / RETRIEVE / NO_RETRIEVAL</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#D9930D"><span class="a-idx">STAGE 02</span><h3>Decomposer</h3>
+          <p>Splits a compound question into independent sub-queries — one beam in, a spectrum out.</p>
+          <div class="a-io">in · stable intent<br>out · 1..N sub-queries</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#0E7C7B"><span class="a-idx">STAGE 03</span><h3>Retrieval</h3>
+          <p>Keyword search (BM25) in this demo; meaning-based dense search joins when self-hosted with the extra packages.</p>
+          <div class="a-io">in · sub-queries<br>out · ranked evidence chunks</div></div>
+        <div class="arch-arrow" aria-hidden="true"><span>→</span></div>
+        <div class="arch-node" style="--nodec:#6D4AC8"><span class="a-idx">STAGE 04</span><h3>Citation verifier</h3>
+          <p>Checks every claim against its cited chunk; unsupported claims are dropped or flagged, never dressed up.</p>
+          <div class="a-io">in · claims + citations<br>out · verified answer v1 → v2</div></div>
+      </div>
+    </div>
+
+  <div id="advancedSections" hidden>
   <section id="telemetry" aria-labelledby="telH">
     <div class="sec-head">
       <span class="idx">02</span><h2 id="telH">Telemetry <span class="serif-i">timeline</span></h2>
@@ -756,6 +781,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
     </div>
   </section>
 
+  </div>
   <section id="how" aria-labelledby="howH">
     <div class="sec-head">
       <span class="idx">04</span><h2 id="howH">How it <span class="serif-i">works</span></h2>
@@ -779,9 +805,9 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
       </div>
       <div class="step">
         <div class="n"><b>3</b>03</div>
-        <div><h3>Hybrid retrieval, rank-fused</h3><p class="s-tag">BM25 + BGE / FAISS<br>reciprocal rank fusion</p></div>
+        <div><h3>Hybrid retrieval, rank-fused</h3><p class="s-tag">keyword search in demo<br>dense optional self-hosted</p></div>
         <p>Each sub-query runs against two indexes at once: <b>BM25</b> for exact terms, policy numbers and names;
-          <b>BGE embeddings in FAISS</b> for meaning. Reciprocal rank fusion merges the two ranked lists,
+          Optional <b>dense embeddings</b> for meaning when self-hosted (not active in this demo). When enabled, reciprocal rank fusion merges the two ranked lists,
           so a chunk both retrievers like outranks a chunk only one of them loves.</p>
       </div>
       <div class="step">
@@ -1030,16 +1056,24 @@ function refreshBadges() {
 
 /* ---------- document cards ---------- */
 var IDLE_SLOTS = [
-  { id: "SQ · 01", q: "first sub-query lands here", s: "awaiting decomposition", w: ["88%", "64%"] },
-  { id: "SQ · 02", q: "second beam, second document", s: "one card per sub-query", w: ["76%", "52%"] },
-  { id: "SQ · 03", q: "claims arrive with citations attached", s: "support % on every chip", w: ["82%", "58%"] }
+  { id: "Search 1", q: "first sub-query lands here", s: "awaiting decomposition", w: ["88%", "64%"] },
+  { id: "Search 2", q: "second beam, second document", s: "one card per sub-query", w: ["76%", "52%"] },
+  { id: "Search 3", q: "claims arrive with citations attached", s: "word-match % on every chip", w: ["82%", "58%"] }
 ];
 var DOC_DOMAINS = { HR: "HR", IT: "IT", FIN: "Finance", ENG: "Engineering",
   SEC: "Security", SUP: "Support", SAL: "Sales", FAC: "Facilities", TRV: "Travel" };
 function prettyDocId(id) {
   var m = /^KB_([A-Z]+)_(\d+)$/.exec(String(id || ""));
   if (m) return (DOC_DOMAINS[m[1]] || m[1]) + " doc " + parseInt(m[2], 10);
-  return String(id || "").replace(/_/g, " ");
+  var t = String(id || "").trim();
+  if (!t || /^[0-9A-Fa-f]{6,}$/.test(t) || /^[0-9a-f-]{16,}$/i.test(t)) return "Source document";
+  return t.replace(/_/g, " ");
+}
+function plainText(text) {
+  return prettyCitationText(String(text || "")
+    .replace(/\s*\(context:[^)]*\)/gi, "")
+    .replace(/\b[0-9A-F]{8}\b/g, ""))
+    .replace(/\s{2,}/g, " ").trim();
 }
 function prettyCitationText(text) {
   return String(text || "")
@@ -1064,7 +1098,7 @@ function citeChip(c) {
   if (c.support_score !== undefined && c.support_score !== null && !isNaN(c.support_score)) {
     var pct = c.support_score <= 1 ? Math.round(c.support_score * 100) : Math.round(c.support_score);
     chip.appendChild(document.createTextNode(" · "));
-    chip.appendChild(h("span", "sup", pct + "% support"));
+    chip.appendChild(h("span", "sup", pct + "% word match"));
   }
   if (c.verified) chip.title = "verified against source text";
   return chip;
@@ -1088,24 +1122,26 @@ function renderCards(animateBeams) {
       els.cards.appendChild(card);
     });
   } else {
+    var cardNo = 0;
     state.cards.forEach(function (rec) {
+      cardNo += 1;
       var card = h("article", "doc" + (rec.patched ? " patched" : ""));
       card.dataset.beam = rec.patched ? "patched" : "active";
       card.dataset.color = rec.color;
       card.dataset.sq = rec.id;
       card.style.borderLeftColor = rec.patched ? "#6D4AC8" : rec.color;
       var top = h("div", "d-top");
-      var id = h("span", "d-id", rec.id); id.style.color = rec.color;
+      var id = h("span", "d-id", "Search " + cardNo); id.style.color = rec.color;
       top.appendChild(id);
       top.appendChild(h("span", "patched-tag", "patched · v" + Math.max(2, state.answerVersion)));
       top.appendChild(h("span", "d-status", rec.status || ""));
       card.appendChild(top);
-      card.appendChild(h("div", "d-query", rec.text));
+      card.appendChild(h("div", "d-query", plainText(rec.text)));
       if (rec.claims.length) {
         var list = h("div", "d-claims");
         rec.claims.forEach(function (claim) {
           var c = h("div", "claim");
-          c.appendChild(h("span", "c-text", prettyCitationText(claim.text || "")));
+          c.appendChild(h("span", "c-text", plainText(claim.text || "")));
           if (claim.is_uncertain) c.appendChild(h("span", "tag-unc", "uncertain"));
           if (claim.citations && claim.citations.length) {
             var cites = h("div", "cites");
@@ -1118,6 +1154,10 @@ function renderCards(animateBeams) {
       }
       els.cards.appendChild(card);
     });
+  }
+  if (state.cards.size && els.voiceLiveText && state.streaming) {
+    els.voiceLiveText.textContent = "Searching while you type/speak\u2026 " +
+      state.cards.size + (state.cards.size === 1 ? " source" : " sources") + " found";
   }
   requestAnimationFrame(function () { drawScene(!!animateBeams); });
 }
@@ -1612,7 +1652,7 @@ function handleWs(type, p) {
     renderCards(true);
     logEvent("decomposition", subs.length + " sub-quer" + (subs.length === 1 ? "y" : "ies") +
       (p.is_refinement ? " (refinement)" : "") + " — " +
-      subs.map(function (sq) { return sq.text; }).join(" · "), "hot");
+      subs.map(function (sq) { return plainText(sq.text); }).join(" · "), "hot");
   } else if (type === "answer_complete") {
     state.cards.forEach(function (rec) { rec.claims = []; });
     (p.claims || []).forEach(function (claim) {
@@ -1621,14 +1661,14 @@ function handleWs(type, p) {
     });
     state.cards.forEach(function (rec) {
       rec.status = rec.claims.length
-        ? rec.claims.length + " claim" + (rec.claims.length === 1 ? "" : "s") + " · verified"
-        : "no verified claim";
+        ? rec.claims.length + " claim" + (rec.claims.length === 1 ? "" : "s") + " · word-checked"
+        : "no checked claim";
     });
     if (state.finalSent) state.answerAfterFinal = true;
     window.__prismLastAnswer = { question: els.question.value, answer: p.answer,
       claims: p.claims || [], citations: p.citations || [],
       uncertainty: p.uncertainty || null };
-    ["exportMdBtn", "exportPdfBtn"].forEach(function (id) {
+    ["exportMdBtn", "exportPdfBtn", "exportCopyBtn", "downloadBtn"].forEach(function (id) {
       var b = document.getElementById(id); if (b) b.disabled = false;
     });
     renderAnswer(p.version, p.answer, p.citations, p.uncertainty,
@@ -1924,7 +1964,7 @@ function runSseLate(text, reason) {
         (data.previous_answer_version || 1) + " → v" + data.answer_version +
         " · " + fmtMs(data.duration_ms) + " wall";
     }
-    els.lateBtn.textContent = "Send late detail";
+    els.lateBtn.textContent = "Add this detail";
     logEvent("late detail", "patched via SSE · " +
       ((data && data.citations) || []).length + " citations", "good");
     refreshControls(); refreshBadges();
@@ -2057,7 +2097,7 @@ function runHttpLate(text, reason) {
     setTransportDiag("http", "ok (POST /ask/late)");
     if (question) state.lastQuestion = question;
     renderAskResponse(data);
-    els.lateBtn.textContent = "Send late detail";
+    els.lateBtn.textContent = "Add this detail";
     logEvent("late detail", "patched v" + (data.previous_answer_version || 1) +
       " → v" + data.answer_version + " via HTTP · " +
       (data.citations || []).length + " citations · " + fmtMs(data.duration_ms), "good");
@@ -2065,7 +2105,7 @@ function runHttpLate(text, reason) {
   }, function (err) {
     state.lateAsking = false;
     var message = err && err.message ? err.message : String(err);
-    els.lateBtn.textContent = "Retry late detail";
+    els.lateBtn.textContent = "Retry adding detail";
     els.chipReason.textContent = "late-detail error · " + message;
     logEvent("late detail", "POST /ask/late failed · " + message + " — retry is enabled", "hot");
     refreshControls(); refreshBadges();
@@ -2100,9 +2140,11 @@ document.querySelectorAll("[data-sample]").forEach(function (btn) {
     els.question.value = SAMPLES[btn.dataset.sample] || "";
     refreshControls();
     if (btn.dataset.sample === "repeat" && state.answerVersion === 0) {
-      els.chipReason.textContent = "suppression needs a prior answer — stream S·1 or S·2 first, then this";
+      els.chipReason.textContent = "This example needs a previous answer — running the workshop example first is a good start.";
+      els.question.focus();
+      return;
     }
-    els.question.focus();
+    if (!els.streamBtn.disabled) els.streamBtn.click();
   });
 });
 
@@ -2240,7 +2282,7 @@ function goToBench() {
     catch (e) { els.question.focus(); }
   }, reducedMotion ? 60 : 650);
 }
-els.heroCta.addEventListener("click", goToBench);
+if (els.heroCta) els.heroCta.addEventListener("click", goToBench);
 els.benchBarBtn.addEventListener("click", goToBench);
 var heroPast = false, benchVisible = false;
 function updateBenchBar() {
@@ -2858,6 +2900,22 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
   }
 })();
 </script>
+<div class="modal-backdrop" id="authModal" hidden role="dialog" aria-modal="true" aria-labelledby="authModalH">
+  <div class="modal">
+    <h2 id="authModalH">Sign in</h2>
+    <p>Optional. An account keeps collections you create private to you. Trying the demo and uploading for one session needs no account.</p>
+    <label for="authUser">Username</label>
+    <input type="text" id="authUser" placeholder="username" autocomplete="username">
+    <label for="authPass">Password</label>
+    <input type="password" id="authPass" placeholder="password" autocomplete="current-password">
+    <p class="upload-status" id="authStatus" role="status" aria-live="polite"></p>
+    <div class="controls">
+      <button type="button" class="btn small" id="loginBtn">Sign in</button>
+      <button type="button" class="btn ghost small" id="registerBtn">Create account</button>
+      <button type="button" class="btn ghost small" id="authCloseBtn">Close</button>
+    </div>
+  </div>
+</div>
 <div class="drop-overlay" id="dropOverlay" aria-hidden="true">Drop your documents anywhere — prism will index them for this session</div>
 
 <script>
@@ -2904,16 +2962,63 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
       .then(done)
       .catch(function (e) { say("authStatus", e.message, "err"); });
   }
+  function openAuth(msg) {
+    var m = document.getElementById("authModal");
+    if (m) m.hidden = false;
+    if (msg) say("authStatus", msg);
+    var u = document.getElementById("authUser"); if (u) u.focus();
+  }
+  function closeAuth() {
+    var m = document.getElementById("authModal");
+    if (m) m.hidden = true;
+  }
+  window.__prismOpenAuth = openAuth;
   function refreshAuth() {
     var out = document.getElementById("logoutBtn");
-    if (out) out.hidden = !token();
-    if (token()) say("authStatus", "Signed in. Collections you create are private to you.", "ok");
+    var btn = document.getElementById("headerAuthBtn");
+    var who = document.getElementById("headerUser");
+    var signed = !!token();
+    if (out) out.hidden = !signed;
+    if (btn) btn.hidden = signed;
+    if (who) who.hidden = !signed;
+    if (signed) {
+      fetch(API + "/auth/me", { headers: headers() })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (who && d) who.textContent = d.username || "signed in"; })
+        .catch(function () {});
+    }
   }
+  var headerAuthBtn = document.getElementById("headerAuthBtn");
+  if (headerAuthBtn) headerAuthBtn.addEventListener("click", function () { openAuth(); });
+  var authCloseBtn = document.getElementById("authCloseBtn");
+  if (authCloseBtn) authCloseBtn.addEventListener("click", closeAuth);
+  var authModal = document.getElementById("authModal");
+  if (authModal) authModal.addEventListener("click", function (e) {
+    if (e.target === authModal) closeAuth();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeAuth();
+  });
+  var advancedBtn = document.getElementById("advancedBtn");
+  if (advancedBtn) advancedBtn.addEventListener("click", function () {
+    var panel = document.getElementById("advancedPanel");
+    var sections = document.getElementById("advancedSections");
+    var open = panel && panel.hidden;
+    if (panel) panel.hidden = !open;
+    if (sections) sections.hidden = !open;
+    advancedBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    advancedBtn.textContent = open ? "Advanced options \u25be" : "Advanced options \u25b8";
+  });
+  var downloadBtn = document.getElementById("downloadBtn");
+  if (downloadBtn) downloadBtn.addEventListener("click", function () {
+    var menu = document.getElementById("downloadMenu");
+    if (menu) menu.hidden = !menu.hidden;
+  });
   var loginBtn = document.getElementById("loginBtn");
   if (loginBtn) loginBtn.addEventListener("click", function () {
     authCall("/auth/login", function (d) {
       try { sessionStorage.setItem("prismToken", d.token); } catch (e) {}
-      refreshAuth();
+      refreshAuth(); closeAuth();
     });
   });
   var registerBtn = document.getElementById("registerBtn");
@@ -2927,7 +3032,7 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
     fetch(API + "/auth/logout", { method: "POST", headers: headers() })
       .finally(function () {
         try { sessionStorage.removeItem("prismToken"); } catch (e) {}
-        say("authStatus", "Signed out."); refreshAuth();
+        refreshAuth();
       });
   });
   function exportAnswer(fmt) {
@@ -2942,8 +3047,32 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
       })
-      .catch(function (e) { say("authStatus", "Export failed: " + e.message, "err"); });
+      .catch(function (e) { say("sampleStatus", "Download failed: " + e.message, "err"); });
   }
+  var copyBtn = document.getElementById("exportCopyBtn");
+  if (copyBtn) copyBtn.addEventListener("click", function () {
+    var a = window.__prismLastAnswer;
+    if (!a) return;
+    var lines = ["Question: " + (a.question || ""), "", a.answer || ""];
+    var cites = [];
+    (a.claims || []).forEach(function (c) {
+      (c.citations || []).forEach(function (cit) {
+        var label = cit.doc_id || cit.chunk_id || "source";
+        if (cites.indexOf(label) === -1) cites.push(label);
+      });
+    });
+    if (cites.length) lines.push("", "Sources: " + cites.join("; "));
+    var text = lines.join("\n");
+    function done() { copyBtn.textContent = "Copied \u2713"; setTimeout(function () { copyBtn.textContent = "Copy \u2014 paste anywhere"; }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { say("sampleStatus", "Copy failed \u2014 use Markdown instead.", "err"); });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { say("sampleStatus", "Copy failed \u2014 use Markdown instead.", "err"); }
+      ta.remove();
+    }
+  });
   var md = document.getElementById("exportMdBtn");
   if (md) md.addEventListener("click", function () { exportAnswer("markdown"); });
   var pdf = document.getElementById("exportPdfBtn");

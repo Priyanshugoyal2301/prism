@@ -47,7 +47,7 @@ def test_new_domain_queries_hit_knowledge_base():
 def test_frontend_voice_cta_and_no_branding():
     html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
     assert "samsung" not in html.lower()
-    assert "Try the live demo" in html
+    assert "Try <span" in html  # console is at the top now, no hero CTA
     assert "SpeechRecognition" in html
     assert "speechSynthesis" in html
     assert "Voice needs Chrome/Edge" in html
