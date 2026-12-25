@@ -163,6 +163,10 @@ select{
 .dropzone.drag{border-color:var(--teal);background:rgba(14,124,123,.08)}
 .dropzone b{display:block;font-size:14px;color:var(--ink)}
 .dropzone span{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--ink-3);margin-top:5px;line-height:1.6}
+.drop-overlay{position:fixed;inset:12px;z-index:60;display:none;align-items:center;justify-content:center;
+  border:2px dashed var(--teal);border-radius:8px;background:rgba(250,248,243,.94);pointer-events:none;
+  font-size:20px;font-weight:600;color:var(--ink);text-align:center;padding:24px}
+.drop-overlay.show{display:flex}
 .upload-status{font-size:12.5px;color:var(--ink-2);line-height:1.55;min-height:1.2em}
 .upload-status.ok{color:#0A5C5B}.upload-status.err{color:var(--signal-ink)}
 
@@ -598,6 +602,8 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <button type="button" class="btn" id="streamBtn">Stream ▸</button>
           <button type="button" class="btn ghost" id="micBtn" aria-pressed="false"
             title="Speak — documents fetch live as you talk, no send step"><span class="mic-dot" aria-hidden="true"></span><span id="micLabel">Speak</span></button>
+          <button type="button" class="btn ghost" id="uploadBtn"
+            title="Add your own documents — then ask by voice or text">Upload documents</button>
           <button type="button" class="btn ghost" id="pauseBtn" disabled>Pause</button>
           <label class="pace-lab" for="speedSel">pace</label>
           <select id="speedSel" aria-label="Streaming pace">
@@ -606,20 +612,11 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
             <option value="2">2×</option>
           </select>
         </div>
-        <div class="voice-row">
-          <label class="speak-toggle" id="speakToggleWrap" title="Read the finished answer aloud">
-            <input type="checkbox" id="speakToggle"> Speak answer
-          </label>
-          <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">listening + fetching live</span></span>
-          <span class="voice-note" id="voiceNote" role="status" aria-live="polite"></span>
-        </div>
-        <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
-
         <div class="field">
           <span class="lab">Your documents <span class="hint">— searchable in this session only</span></span>
           <div class="dropzone" id="dropzone" tabindex="0" role="button"
                aria-label="Drop documents here or click to choose files">
-            <b>Drop documents here, or click to choose</b>
+            <b>Drop documents here, or tap / click to choose</b>
             <span>txt · md · pdf · docx · html — max 10 files, 2 MB each<br>
             kept in memory for your session only, never added to the demo corpus</span>
           </div>
@@ -630,6 +627,15 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
             <button type="button" class="btn ghost small" id="uploadClear" hidden>Clear my documents</button>
           </div>
         </div>
+        <div class="voice-row">
+          <label class="speak-toggle" id="speakToggleWrap" title="Read the finished answer aloud">
+            <input type="checkbox" id="speakToggle"> Speak answer
+          </label>
+          <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">listening + fetching live</span></span>
+          <span class="voice-note" id="voiceNote" role="status" aria-live="polite"></span>
+        </div>
+        <div class="echo" id="echo" aria-label="Chunks sent so far"></div>
+
 
 
         <div class="rule" aria-hidden="true"></div>
@@ -700,7 +706,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
   <section id="replay" aria-labelledby="replayH">
     <div class="sec-head">
       <span class="idx">03</span><h2 id="replayH">Replay &amp; <span class="serif-i">metrics</span></h2>
-      <span class="note">scripted scenarios via POST /replay<br>counters via GET /metrics</span>
+      <span class="note">scripted scenarios via POST /replay<br>counters via GET /metrics.json</span>
     </div>
     <div class="duo">
       <div class="panel">
@@ -785,7 +791,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
 <script>
 "use strict";
 /* prism bench — instrument UI
-   Talks to the same-origin backend: /health /scenarios /replay /metrics
+   Talks to the same-origin backend: /health /scenarios /replay /metrics.json
    /session/{id}/reset and WS /ws/stream/{session_id}. */
 (function () {
 
@@ -2154,7 +2160,7 @@ function renderMetrics(data) {
   els.metricsEmpty.classList.toggle("show", !!data && !data.total_turns);
 }
 function fetchMetrics(manual) {
-  fetchJSON("/metrics", null, 5000).then(function (data) {
+  fetchJSON("/metrics.json", null, 5000).then(function (data) {
     renderMetrics(data);
     els.metricsStatus.className = "status-line";
     els.metricsStatus.textContent = manual ? "refreshed · " + new Date().toLocaleTimeString("en-IN") : "";
@@ -2666,6 +2672,32 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
     });
   }
   zone.addEventListener("click", function () { input.click(); });
+  var uploadBtn = document.getElementById("uploadBtn");
+  if (uploadBtn) uploadBtn.addEventListener("click", function () { input.click(); });
+  /* Dragging a file anywhere over the page shows the drop overlay;
+     dropping anywhere uploads — no need to find the box first. */
+  var overlay = document.getElementById("dropOverlay");
+  var dragDepth = 0;
+  function hasFiles(ev) {
+    return ev.dataTransfer && Array.prototype.indexOf.call(ev.dataTransfer.types || [], "Files") !== -1;
+  }
+  window.addEventListener("dragenter", function (ev) {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault(); dragDepth++;
+    if (overlay) overlay.classList.add("show");
+  });
+  window.addEventListener("dragover", function (ev) { if (hasFiles(ev)) ev.preventDefault(); });
+  window.addEventListener("dragleave", function (ev) {
+    if (!hasFiles(ev)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth && overlay) overlay.classList.remove("show");
+  });
+  window.addEventListener("drop", function (ev) {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault(); dragDepth = 0;
+    if (overlay) overlay.classList.remove("show");
+    upload(ev.dataTransfer.files);
+  });
   zone.addEventListener("keydown", function (ev) {
     if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); input.click(); }
   });
@@ -2779,5 +2811,6 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
   }
 })();
 </script>
+<div class="drop-overlay" id="dropOverlay" aria-hidden="true">Drop your documents anywhere — prism will index them for this session</div>
 </body>
 </html>
