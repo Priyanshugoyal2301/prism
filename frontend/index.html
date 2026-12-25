@@ -544,7 +544,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
 <div class="wrap">
 
   <div class="hero" id="hero">
-    <p class="kicker">Streaming live RAG · bench instrument 04</p>
+    <p class="kicker">Talk to your documents · answers with sources</p>
     <h1>It starts retrieving <span class="serif-i">before</span> you finish speaking.</h1>
     <p class="sub">Speak or type a question — prism searches your documents <b>while you are still asking</b>
       and answers with citations you can check. <span class="author">by <b>Priyanshu Goyal</b></span></p>
@@ -556,10 +556,10 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
   <section id="bench" aria-labelledby="benchH">
     <div class="sec-head">
       <span class="idx">01</span><h2 id="benchH">Try <span class="serif-i">prism</span></h2>
-      <span class="note">live over websocket · /ws/stream<br>one beam per sub-query</span>
+      <span class="note">the search engine is real —<br>only the demo documents are samples</span>
     </div>
     <div class="try-steps" aria-label="How to test prism in three steps">
-      <div class="try-step"><span class="n">STEP 1</span><b>Choose documents</b><span>Use the sample library below, or upload your own files. Nothing to install, no account needed.</span></div>
+      <div class="try-step"><span class="n">STEP 1</span><b>Choose documents</b><span>Start with the demo documents below, or upload your own files to search real documents. No account needed.</span></div>
       <div class="try-step"><span class="n">STEP 2</span><b>Ask</b><span>Tap <b>Speak</b> and talk, or type a question and press <b>Ask</b>. Documents are searched while you speak.</span></div>
       <div class="try-step"><span class="n">STEP 3</span><b>Read the cited answer</b><span>Every part of the answer shows which document it came from, so you can check it.</span></div>
     </div>
@@ -572,27 +572,21 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
         </div>
 
         <div class="field">
-          <span class="lab" id="samplesLab">Or tap an example question</span>
+          <span class="lab" id="samplesLab">Tap one to see it work</span>
           <div class="samples" role="group" aria-labelledby="samplesLab">
-            <button type="button" data-sample="pune"><span class="s-idx">S·1</span><span>Workshop in Pune — venue, cancellation, catering</span><span class="s-tag">multi-intent</span></button>
-            <button type="button" data-sample="trip"><span class="s-idx">S·2</span><span>Reimbursement policy for a business trip</span><span class="s-tag">single intent</span></button>
-            <button type="button" data-sample="repeat"><span class="s-idx">S·3</span><span>“Repeat your last answer in two bullet points”</span><span class="s-tag">suppression</span></button>
+            <button type="button" data-sample="pune"><span>Workshop in Pune — venue, cancellation, catering</span><span class="s-tag">3 searches at once</span></button>
+            <button type="button" data-sample="trip"><span>Reimbursement policy for a business trip</span><span class="s-tag">1 search</span></button>
+            <button type="button" data-sample="repeat"><span>“Repeat your last answer in two bullet points”</span><span class="s-tag">after an answer</span></button>
           </div>
         </div>
 
         <div class="controls">
-          <button type="button" class="btn" id="streamBtn">Ask ▸</button>
-          <button type="button" class="btn ghost" id="micBtn" aria-pressed="false"
+          <button type="button" class="btn cta" id="streamBtn">Ask ▸</button>
+          <button type="button" class="btn cta" id="micBtn" aria-pressed="false"
             title="Speak — documents fetch live as you talk, no send step"><span class="mic-dot" aria-hidden="true"></span><span id="micLabel">Speak</span></button>
           <button type="button" class="btn ghost" id="uploadBtn"
-            title="Add your own documents — then ask by voice or text">Upload documents</button>
+            title="Add your own documents — then ask by voice or text">Use your own documents</button>
           <button type="button" class="btn ghost" id="pauseBtn" disabled>Pause</button>
-          <label class="pace-lab" for="speedSel">pace</label>
-          <select id="speedSel" aria-label="Streaming pace">
-            <option value="0.5">0.5×</option>
-            <option value="1" selected>1×</option>
-            <option value="2">2×</option>
-          </select>
         </div>
         <div class="field">
           <span class="lab">Your documents <span class="hint">— searchable in this session only</span></span>
@@ -600,7 +594,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
                aria-label="Drop documents here or click to choose files">
             <b>Drop documents here, or tap / click to choose</b>
             <span>txt · md · pdf · docx · html · csv · Notion/Confluence .zip — max 10 files, 2 MB each<br>
-            kept in memory for your session only, never added to the demo corpus</span>
+            kept in memory for your session only — only you can search them</span>
           </div>
           <input type="file" id="uploadInput" multiple hidden
                  accept=".txt,.md,.markdown,.pdf,.docx,.html,.htm,.zip,.csv,.png,.jpg,.jpeg">
@@ -610,14 +604,14 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           </div>
         </div>
         <div class="field">
-          <span class="lab">Try a sample library <span class="hint">— synthetic documents, switch any time</span></span>
+          <span class="lab">Demo documents <span class="hint">— made for trying prism; upload your own files above to search real documents</span></span>
           <div class="controls">
             <select id="sampleSel" aria-label="Sample library">
-              <option value="company-handbook">Company handbook (synthetic sample)</option>
-              <option value="research-papers">Research papers (synthetic sample)</option>
-              <option value="legal-policies">Legal policies (synthetic sample)</option>
+              <option value="company-handbook">Company handbook (demo documents)</option>
+              <option value="research-papers">Research papers (demo documents)</option>
+              <option value="legal-policies">Legal policies (demo documents)</option>
             </select>
-            <button type="button" class="btn ghost small" id="sampleBtn">Use this library</button>
+            <button type="button" class="btn ghost small" id="sampleBtn">Search these demo documents</button>
           </div>
           <p class="upload-status" id="sampleStatus" role="status" aria-live="polite"></p>
         </div>
@@ -637,6 +631,13 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <span class="hint">add a detail after the answer, connection details, metrics</span>
         </div>
         <div id="advancedPanel" hidden>
+        <div class="controls"><span class="hint">Streaming pace</span>
+          <label class="pace-lab" for="speedSel">pace</label>
+          <select id="speedSel" aria-label="Streaming pace">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select></div>
         <div class="rule" aria-hidden="true"></div>
 
         <div class="field">
@@ -716,7 +717,7 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
 
     <div class="proof" aria-label="Measured results">
       <div class="cell"><div class="num">~<span data-count="160">160</span><small> ms</small></div><div class="lab">End-to-end latency<br><span class="fine">offline replay · n=3 · rules-only mode</span></div></div>
-      <div class="cell"><div class="num"><span data-count="256">256</span></div><div class="lab">Tests passing<br><span class="fine">controller · fusion · verifier · session</span></div></div>
+      <div class="cell"><div class="num"><span data-count="257">257</span></div><div class="lab">Tests passing<br><span class="fine">controller · fusion · verifier · session</span></div></div>
       <div class="cell"><div class="num stack">Keyword search</div><div class="lab">In this demo<br><span class="fine">meaning-based dense search is optional when self-hosted</span></div></div>
       <div class="cell"><div class="num stack">Cited</div><div class="lab">Every claim<br><span class="fine">word-checked against its source text</span></div></div>
     </div>

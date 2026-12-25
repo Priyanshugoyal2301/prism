@@ -17,13 +17,13 @@ pydantic_core==2.50.5
 # Retrieval
 rank-bm25==0.2.2
 sentence-transformers==6.3.0
-transformers==5.17.0
+transformers==5.25.0
 faiss-cpu==1.16.1
 numpy==2.2.6
 
 # HTTP client (LLM API)
 httpx==0.28.1
-anyio==4.13.0
+anyio==4.14.2
 
 # Logging / telemetry
 structlog==26.1.0

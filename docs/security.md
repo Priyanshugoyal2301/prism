@@ -39,7 +39,7 @@ enforced, it says so.
 These are stated plainly so you can compensate at your proxy:
 
 1. **Open mode is not access control.** The default `AUTH_MODE=open` is for
-   the public demo (synthetic corpus, no LLM key). Anyone who can reach an
+   the public demo (demo-document corpus, no LLM key). Anyone who can reach an
    open instance can ask questions, replay scenarios, read `/metrics`, and
    reset sessions. Private documents or an LLM key require
    `AUTH_MODE=token` (enforced, see above); `ADMIN_TOKEN` is reserved.

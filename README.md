@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="256 tests" src="https://img.shields.io/badge/tests-256%20passing-brightgreen">
+  <img alt="257 tests" src="https://img.shields.io/badge/tests-257%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -26,7 +26,7 @@ searches, and every claim in the answer carries a citation you can check —
 - **Your documents stay yours.** Self-host with one Docker command; the
   corpus is a local JSON file you generate.
 
-<p align="center"><img src="docs/assets/hero.svg" alt="Animated demo: you speak, retrieval starts mid-sentence, document cards land, every claim cited" width="860"></p>
+<p align="center"><img src="docs/assets/demo.gif" alt="Demo: you speak, prism finds sources before you finish, a cited answer lands, adding a detail patches only the affected lines" width="860"></p>
 
 > **Topics:** `rag` · `retrieval-augmented-generation` · `voice-search` ·
 > `streaming` · `bm25` · `faiss` · `fastapi` · `websocket` · `citations` ·
@@ -213,7 +213,7 @@ Kubernetes manifests in `k8s/`. Guides: [docs/production.md](docs/production.md)
 [docs/scaling.md](docs/scaling.md).
 
 Honest status: the production layer is code-complete and tested against
-fake DB/Redis layers (256 tests); it has **not** been load-tested
+fake DB/Redis layers (257 tests); it has **not** been load-tested
 against live Postgres/Redis/a cluster in CI. Stage it — schema, ingest,
 recall, `bench/load.py` — before trusting it with real traffic.
 Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
@@ -314,7 +314,7 @@ prism is designed to be safe to run on your own machine or behind your own
 proxy: no secrets in the repo (keys live in a git-ignored `.env`), the citation
 grounding check rejects invented document IDs, retrieved text is treated as
 data — never as instructions — and transcript text is not logged unless you
-explicitly turn `LOG_TEXT` on. The demo runs open by design (synthetic
+explicitly turn `LOG_TEXT` on. The demo runs open by design (demo documents
 corpus, no LLM key); for private documents or an LLM key set
 `AUTH_MODE=token` + `APP_API_TOKEN` — enforced on every route except
 the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`), with per-IP rate limits, body-size caps, browser-origin
@@ -379,7 +379,7 @@ More: [docs/faq.md](docs/faq.md).
 - [x] Per-user accounts & ACLs, per-user collections (anonymous demo unchanged)
 - [x] Notion/Confluence export ingest (OCR hook requires a tesseract install)
 - [x] Incremental indexing, Markdown/PDF answer export
-- [x] Sample-corpus playground picker (synthetic libraries; free-tier wake wait remains)
+- [x] Sample-corpus playground picker (demo-document libraries; free-tier wake wait remains)
 - [x] Measured BM25 scale numbers at 5k/25k/100k chunks (docs/scaling.md)
 - [ ] pgvector/Redis/k8s load-tested live at 50k+ chunks (staging proof pending — no Docker/Postgres/Redis on the build machine)
 

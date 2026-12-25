@@ -18,5 +18,5 @@ pydantic_core==2.50.5
 rank-bm25==0.2.2
 numpy==2.2.6
 httpx==0.28.1
-anyio==4.13.0
+anyio==4.14.2
 structlog==26.1.0

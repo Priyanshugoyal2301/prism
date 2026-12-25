@@ -52,7 +52,7 @@ tested, not when they're demoed once.
   193 MiB / 749 MiB / 2.8 GiB — BM25 scoring is linear in chunk count,
   so plan RAM and replicas from those numbers, not from demo scale.
 - [x] **Hosted playground sample corpora** — console picker with three
-  clearly-labelled synthetic libraries (company handbook, research
+  clearly-labelled demo-document libraries (company handbook, research
   papers, legal policies). Honest limit: sample corpora cannot remove
   the free-tier cold-start wait on a sleeping instance.
 

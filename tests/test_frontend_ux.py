@@ -43,3 +43,14 @@ def test_export_copy_and_notes():
 def test_late_detail_plain_label():
     assert "Add a detail" in HTML
     assert "Send late detail" not in HTML
+
+
+def test_no_synthetic_wording_and_primary_path():
+    html = open("frontend/index.html").read()
+    assert "synthetic" not in html.lower()
+    assert "demo documents" in html.lower()
+    assert "only the demo documents are samples" in html
+    assert "Tap one to see it work" in html
+    assert "Use your own documents" in html
+    # pace control lives in Advanced, not competing above the answer
+    assert html.index('id="speedSel"') > html.index('id="advancedPanel"')

@@ -47,7 +47,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_CORPORA: list[dict] = [
     {
         "id": "company-handbook",
-        "label": "Company handbook (synthetic sample)",
+        "label": "Company handbook (demo documents)",
         "description": (
             "The built-in demo corpus: invented HR, IT, and workplace "
             "policies for a fictional company. Already indexed at startup."
@@ -63,7 +63,7 @@ SAMPLE_CORPORA: list[dict] = [
     },
     {
         "id": "research-papers",
-        "label": "Research papers (synthetic sample)",
+        "label": "Research papers (demo documents)",
         "description": (
             "30 invented paper abstracts with methods and results across "
             "retrieval, speech, vision, systems, and forecasting. Every "
@@ -80,7 +80,7 @@ SAMPLE_CORPORA: list[dict] = [
     },
     {
         "id": "legal-policies",
-        "label": "Legal & policies (synthetic sample)",
+        "label": "Legal & policies (demo documents)",
         "description": (
             "30 invented policy clauses covering refunds, privacy, "
             "tenancy, employment, and consumer terms, with specific "
