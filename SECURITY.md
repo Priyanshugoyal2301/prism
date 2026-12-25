@@ -26,11 +26,11 @@ explanation, and credit in the release notes if you want it.
   body-size caps, chunk caps and session caps bound that.
 - **Private deployment** (your documents and/or an LLM key): you **must**
   set `AUTH_MODE=token` and a long random `APP_API_TOKEN`. Token mode is
-  enforced on every route except `/` and `/health`, fails closed if the
+  enforced on every route except the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`), fails closed if the
   token is missing, and covers HTTP, SSE and WebSocket. Without it, anyone
   who finds the URL can query your documents and spend your LLM quota.
 - **Corpus content is untrusted input.** Answers are rendered with
-  `textContent` (never `innerHTML`), citations are verified against source
+  `textContent` (never `innerHTML`), citations pass a lexical grounding check against source
   chunks, and rules-only mode answers with verbatim excerpts. If you enable
   an LLM, treat prompt injection from documents as possible and keep the
   citation verifier on.

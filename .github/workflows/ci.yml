@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install lightweight dependencies
+        # Heavy dense-retrieval deps (sentence-transformers, faiss) are
+        # optional at runtime: the engine degrades to BM25-only without
+        # them, which is exactly the path CI exercises.
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi "uvicorn[standard]" websockets pydantic \
+            pydantic-settings rank-bm25 numpy httpx structlog pytest
+      - name: Run tests
+        run: python -m pytest tests -q
+      - name: Smoke test — boot in rules-only mode and replay a scenario
+        run: |
+          python - <<'PY'
+          import asyncio
+          from app.retrieval.index import get_index_manager
+          from app.gateway import run_replay
+          from app.schemas import ReplayRequest
+
+          get_index_manager().build("data/corpus")
+          assert get_index_manager().is_loaded, "demo corpus did not load"
+          resp = asyncio.run(run_replay(ReplayRequest(
+              scenario_name="scenario_01_workshop_pune", speed_multiplier=100)))
+          assert resp.turn_record.answer, "empty answer"
+          assert resp.turn_record.citations, "no citations"
+          print("smoke ok:", resp.turn_record.citations)
+          PY

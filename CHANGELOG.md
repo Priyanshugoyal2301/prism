@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Security hardening: collection ACLs enforced on every transport
+  (HTTP/SSE/late-detail/replay/WebSocket, including session-selected
+  collections); registration closed by default in token mode
+  (`ALLOW_REGISTRATION` to opt in); sample libraries read-only;
+  ownership claimed only at collection creation; `X-Forwarded-For`
+  honoured for rate limits only with `TRUST_PROXY=true`; citation
+  grounding check now rejects altered numbers and flipped negations.
+  Sessions are bound to (identity, collection): reusing a session_id
+  as another caller, or on another collection, clears prior claims
+  and evidence instead of leaking them via late-detail patching;
+  logout/share-revocation clear bound session state; WebSocket auth
+  is re-validated per message. Named-collection writes require
+  sign-in (anonymous uploads stay ephemeral). Request bodies are
+  byte-counted (chunked included), export payloads are typed and
+  bounded, parser expansion caps tightened (docx/zip/csv), parsing
+  runs off the event loop, pgvector re-ingest deletes stale rows,
+  and the console token lives in sessionStorage under a hash-based
+  script CSP. 245 tests.
 - Per-user accounts & ACLs: register/login, owner-only collections,
   read sharing, anonymous demo unchanged (`ACCOUNTS_PATH` to persist).
 - Scale measurements published (BM25 at 5k/25k/100k chunks, measured).
@@ -9,7 +27,7 @@
 - Cited-answer export as Markdown/PDF; sample-library picker in the
   console; Upload documents button + drop-anywhere upload.
 - Redis-shared rate limiting and cross-replica session uploads
-  (fake-Redis tested; live staging proof still pending); 219 tests.
+  (fake-Redis tested; live staging proof still pending).
 - Browser drag-and-drop upload (txt/md/pdf/docx/html): ephemeral
   per-session corpus with strict limits and clear/reset.
 - Named collections via CLI and API, optional per-collection tokens.

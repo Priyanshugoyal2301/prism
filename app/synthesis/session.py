@@ -64,6 +64,11 @@ class Session:
         # Event history (lightweight, for debug)
         self.history: list[dict] = []
 
+        # Binding: identity + collection that produced current claims /
+        # evidence. None until first bound (see bind()).
+        self.owner_key: Optional[str] = None
+        self.collection: Optional[str] = None
+
         # Timestamps
         self.last_retrieval_t: float = 0.0
         self.last_answer_t: float = 0.0
@@ -80,6 +85,43 @@ class Session:
         with self._lock:
             self.utterance_buffer = ""
             self.buffer_start_t = 0.0
+
+    # ── Binding (who / which collection this state belongs to) ────────────
+
+    def clear_state(self) -> None:
+        """Drop every claim/evidence/buffer derived from prior turns."""
+        with self._lock:
+            self.utterance_buffer = ""
+            self.buffer_start_t = 0.0
+            self.answer_version = 0
+            self.answer_versions = []
+            self.current_claims = []
+            self.sub_queries = {}
+            self.evidence_pool = {}
+            self.history = []
+
+    def bind(self, owner_key: str, collection: Optional[str]) -> bool:
+        """Bind to (identity, collection); clear inherited state on change.
+
+        Returns True when prior state was cleared. The first bind of a
+        fresh session and a re-bind by the same identity on the same
+        collection keep state (late-detail patching depends on it). Any
+        identity change (signed-in -> anonymous, user A -> user B,
+        logout) or collection change drops claims + evidence, so a
+        reused session_id can never surface another caller's answer.
+        """
+        with self._lock:
+            changed = (
+                (self.owner_key is not None and self.owner_key != owner_key)
+                or (self.collection is not None
+                    and collection is not None
+                    and self.collection != collection))
+            if changed:
+                self.clear_state()
+            self.owner_key = owner_key
+            if collection is not None:
+                self.collection = collection
+            return changed
 
     # ── Evidence pool ──────────────────────────────────────────────────────
 
@@ -250,6 +292,8 @@ class Session:
                 sub_queries=dict(self.sub_queries),
                 evidence_pool=dict(self.evidence_pool),
                 history=list(self.history),
+                owner_key=self.owner_key,
+                collection=self.collection,
             )
 
     @classmethod
@@ -266,6 +310,8 @@ class Session:
         session.sub_queries = dict(state.sub_queries)
         session.evidence_pool = dict(state.evidence_pool)
         session.history = list(state.history)
+        session.owner_key = state.owner_key
+        session.collection = state.collection
         return session
 
     @property
@@ -346,6 +392,35 @@ class SessionStore:
         if session is not None:
             self.backend.save(session_id, session.to_state().model_dump(),
                               session.ttl_s)
+
+    def clear_for(self, owner_key: Optional[str] = None,
+                  collection: Optional[str] = None,
+                  except_owner_key: Optional[str] = None) -> int:
+        """Clear claim/evidence state of sessions matching the filter.
+
+        Used on logout (owner's sessions) and share revocation /
+        un-publishing (sessions bound to that collection). Binding is
+        kept so the next turn re-checks authorization from scratch;
+        only derived answer state is dropped. Returns sessions cleared.
+        """
+        cleared = []
+        with self._lock:
+            for sid, session in self._sessions.items():
+                if owner_key is not None and session.owner_key != owner_key:
+                    continue
+                if collection is not None and session.collection != collection:
+                    continue
+                if except_owner_key is not None \
+                        and session.owner_key == except_owner_key:
+                    continue
+                session.clear_state()
+                cleared.append(sid)
+        for sid in cleared:
+            try:
+                self.persist(sid)
+            except Exception:
+                pass
+        return len(cleared)
 
     def reset(self, session_id: str) -> None:
         with self._lock:

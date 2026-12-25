@@ -81,14 +81,18 @@ def test_account_collection_isolation(client):
 
 
 def test_incremental_documents_via_api(client):
+    # Named-collection writes require sign-in (anonymous = session only).
+    assert client.put("/collections/incremental-api/documents",
+                      json={"documents": []}).status_code == 401
+    user = register_login(client, "incremental-ck")
     name = "incremental-api"
-    r = client.put(f"/collections/{name}/documents", json={"documents": [
+    r = client.put(f"/collections/{name}/documents", headers=user, json={"documents": [
         {"doc_id": "Doc_alpha", "title": "Alpha",
          "sections": [{"id": "§1", "heading": "A",
                        "body": "The alpha widget weighs 3 kilograms."}]}]})
     assert r.status_code == 200, r.text
     assert r.json()["added"] == 1
-    r = client.put(f"/collections/{name}/documents", json={"documents": [
+    r = client.put(f"/collections/{name}/documents", headers=user, json={"documents": [
         {"doc_id": "Doc_alpha", "title": "Alpha",
          "sections": [{"id": "§1", "heading": "A",
                        "body": "The alpha widget weighs 7 kilograms."}]},
@@ -96,16 +100,19 @@ def test_incremental_documents_via_api(client):
          "sections": [{"id": "§1", "heading": "B",
                        "body": "The beta gadget is painted purple."}]}]})
     assert r.json()["updated"] == 1 and r.json()["added"] == 1
-    docs = client.get(f"/collections/{name}/documents").json()["documents"]
+    docs = client.get(f"/collections/{name}/documents",
+                      headers=user).json()["documents"]
     assert {d["id"] for d in docs} == {"Doc_alpha", "Doc_beta"}
-    r = client.post("/ask", json={"question": "How much does the alpha widget weigh?",
-                                  "session_id": str(uuid.uuid4()),
-                                  "collection": name})
+    r = client.post("/ask", headers=user,
+                    json={"question": "How much does the alpha widget weigh?",
+                          "session_id": str(uuid.uuid4()),
+                          "collection": name})
     assert "7 kilograms" in r.json()["answer"]
     r = client.request("DELETE", f"/collections/{name}/documents",
-                       json={"ids": ["Doc_beta"]})
+                       headers=user, json={"ids": ["Doc_beta"]})
     assert r.status_code == 200 and r.json()["removed"] == 1
-    docs = client.get(f"/collections/{name}/documents").json()["documents"]
+    docs = client.get(f"/collections/{name}/documents",
+                      headers=user).json()["documents"]
     assert [d["id"] for d in docs] == ["Doc_alpha"]
 
 

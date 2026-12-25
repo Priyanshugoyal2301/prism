@@ -1,8 +1,8 @@
 [
   {
     "scenario": "scenario_01_workshop_pune",
-    "session_id": "11311429-bc9c-4051-a187-caaa86e3dfb8",
-    "duration_ms": 5.48,
+    "session_id": "cd4d2b47-cb64-43fe-988b-3bc610dfe0f4",
+    "duration_ms": 8.59,
     "answer_version": 2,
     "sub_query_count": 2,
     "sub_queries": [
@@ -12,27 +12,27 @@
     "citation_count": 3,
     "citations": [
       "Doc_03 \u00a71",
-      "Doc_01 \u00a71",
-      "Doc_02 \u00a71"
+      "Doc_02 \u00a71",
+      "Doc_01 \u00a71"
     ],
     "uncertainty": "",
     "retrieval_events_count": 2,
     "retrieval_started_count": 3,
     "suppressed_count": 0,
-    "g2_head_start_s": 0.00026000000000000003,
+    "g2_head_start_s": 0.0008100000000000001,
     "g2_early_retrieval": true,
     "g3_multi_intent": true,
     "g4_has_citations": true,
     "g5_has_refinement": true,
     "g6_trace_covered": true,
     "ttft_ms": 0.0,
-    "e2e_ms": 1.27,
+    "e2e_ms": 2.28,
     "answer_preview": "Customer workshops for up to 30 people can be booked at the Pune innovation centre, the Bengaluru collaboration hub, and the Hyderabad experience studio. The Pune venue seats 30 people in classroom la"
   },
   {
     "scenario": "scenario_02_late_detail_trip",
-    "session_id": "89e34bc2-70ff-4ce4-9b60-348ee778d45e",
-    "duration_ms": 2.62,
+    "session_id": "908e8dda-05c7-4ee3-80b0-d1be02ff5e16",
+    "duration_ms": 6.68,
     "answer_version": 2,
     "sub_query_count": 2,
     "sub_queries": [
@@ -41,27 +41,27 @@
     ],
     "citation_count": 2,
     "citations": [
-      "Doc_05 \u00a71",
-      "Doc_05 \u00a72"
+      "Doc_05 \u00a72",
+      "Doc_05 \u00a71"
     ],
     "uncertainty": "",
     "retrieval_events_count": 2,
     "retrieval_started_count": 3,
     "suppressed_count": 0,
-    "g2_head_start_s": 0.00029,
+    "g2_head_start_s": 0.00103,
     "g2_early_retrieval": true,
     "g3_multi_intent": true,
     "g4_has_citations": true,
     "g5_has_refinement": true,
     "g6_trace_covered": true,
     "ttft_ms": 0.0,
-    "e2e_ms": 1.11,
+    "e2e_ms": 2.92,
     "answer_preview": "For an international business trip, reimbursement follows the international travel policy rather than the domestic policy. Daily allowance is paid in the destination currency at the RBI reference rate"
   },
   {
     "scenario": "scenario_03_suppression",
-    "session_id": "707da563-a44b-4332-aae3-06333aec2256",
-    "duration_ms": 1.36,
+    "session_id": "c3d77e34-b893-4344-9adb-41e766b081cb",
+    "duration_ms": 2.9,
     "answer_version": 1,
     "sub_query_count": 1,
     "sub_queries": [
@@ -69,7 +69,7 @@
     ],
     "citation_count": 1,
     "citations": [
-      "Doc_05 \u00a71"
+      "Doc_04 \u00a71"
     ],
     "uncertainty": "",
     "retrieval_events_count": 0,
@@ -83,6 +83,6 @@
     "g6_trace_covered": true,
     "ttft_ms": 0.0,
     "e2e_ms": 0.0,
-    "answer_preview": "\u2022 For an international business trip, reimbursement follows the international travel policy rather than the domestic policy. Daily allowance is paid in the destination currency at the RBI reference ra"
+    "answer_preview": "\u2022 The reimbursement policy for business travel covers airfare, hotel stay, local transport, and meals up to the daily allowance for the destination city. Economy class is standard for flights under fi"
   }
 ]

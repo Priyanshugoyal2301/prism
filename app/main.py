@@ -33,7 +33,7 @@ from app.gateway import (
     websocket_handler,
 )
 from app.retrieval.index import get_index_manager
-from app.collections import collection_token_ok, get_registry, valid_name
+from app.collections import get_registry, valid_name
 from app.ingest import ingest_bytes
 from app.schemas import (
     AskLateRequest,
@@ -41,12 +41,17 @@ from app.schemas import (
     AskResponse,
     CollectionCreateRequest,
     CollectionSelectRequest,
+    ExportRequest,
     HealthResponse,
     MetricsResponse,
     ReplayRequest,
     ReplayResponse,
     UploadRequest,
 )
+from app.access import (AccessDenied, authorize_collection,
+                        authorize_for_session, bind_session,
+                        claim_new_collection, current_user, identity_key,
+                        is_sample_collection)
 from app.security import SecurityMiddleware, admin_ok, presented_token
 from app.synthesis.session import get_session_store
 from app.telemetry import get_telemetry
@@ -200,63 +205,72 @@ def create_app() -> FastAPI:
     # signed-in user has claimed; unclaimed legacy collections keep the
     # per-collection token behaviour.
 
+    # All collection authorization funnels through app/access.py so no
+    # transport (HTTP, SSE, late-detail, replay, WebSocket) can skip it.
     def _current_user(http_request: Request):
-        from app.accounts import get_account_store
-        token = presented_token(http_request.headers, http_request.query_params)
-        if token.startswith("sess_"):
-            return get_account_store().authenticate(token)
-        return None
+        return current_user(http_request.headers, http_request.query_params)
 
-    def _share_token_ok(name: str, http_request: Request) -> bool:
-        """True only when a per-collection share token is configured for
-        this collection AND the presented token matches it."""
-        import hmac as _hmac
-        presented = presented_token(http_request.headers,
-                                    http_request.query_params)
-        for pair in (cfg.collection_tokens or "").split(","):
-            if ":" in pair:
-                k, v = pair.split(":", 1)
-                if k.strip() == name and presented and _hmac.compare_digest(
-                        presented, v.strip()):
-                    return True
-        return False
-
-    def _acl_check(http_request: Request, name: str | None,
+    def _authorize(http_request: Request, name: str | None,
                    write: bool = False) -> None:
-        if not name or name == "default" or name.startswith("session:"):
-            return
-        from app.accounts import get_account_store
-        acl = get_account_store().acl
-        if acl.owner_of(name) is None:
-            return  # legacy/unclaimed: token scoping already applied
-        user = _current_user(http_request)
-        uid = user.id if user else None
-        ok = (acl.can_write(uid, name) if write else
-              acl.can_read(uid, name,
-                           share_token_ok=_share_token_ok(name, http_request)))
-        if not ok:
-            raise HTTPException(
-                403, f"No {'write' if write else 'read'} access to "
-                     f"collection '{name}'. Sign in as its owner or ask "
-                     "the owner to share it.")
-
-    def _claim_if_user(http_request: Request, name: str) -> None:
-        user = _current_user(http_request)
-        if user is None:
-            return
-        from app.accounts import get_account_store
         try:
-            get_account_store().acl.claim(name, user.id)
-        except PermissionError:
-            raise HTTPException(403, f"Collection '{name}' belongs to "
-                                     "another user.")
+            authorize_collection(http_request.headers,
+                                 http_request.query_params, name,
+                                 write=write)
+        except AccessDenied as e:
+            raise HTTPException(403, str(e))
+
+    def _authorize_ask(http_request: Request, collection: str | None,
+                       session_id: str | None) -> None:
+        """Authorize the collection the pipeline will actually search:
+        the explicit one, else the session's prior selection."""
+        try:
+            authorize_for_session(http_request.headers,
+                                  http_request.query_params,
+                                  collection, session_id)
+        except AccessDenied as e:
+            raise HTTPException(403, str(e))
+
+    def _require_named_writer(http_request: Request) -> None:
+        """Named collections are shared, persistent state: writing one
+        requires a signed-in user, the operator token, or an API key.
+        Anonymous visitors keep ephemeral session uploads and sample
+        libraries, but cannot create/poison named collections that
+        anyone could then read or overwrite."""
+        if _current_user(http_request) is not None:
+            return
+        if admin_ok(http_request.headers, http_request.query_params):
+            return
+        from app.security import presented_api_key
+        if presented_api_key(http_request.headers,
+                             http_request.query_params) is not None:
+            return
+        raise HTTPException(
+            401, "Sign in to create or modify a named collection. "
+                 "Anonymous uploads stay in your session.")
+
+    def _guard_session_owner(http_request: Request, session_id: str) -> None:
+        """Refuse reset/clear of a session bound to another identity."""
+        session = get_session_store().get(session_id)
+        if session is not None and session.owner_key is not None and \
+                session.owner_key != identity_key(
+                    http_request.headers, http_request.query_params):
+            raise HTTPException(403, "Session belongs to another caller.")
+
+    def _claim_new(http_request: Request, name: str,
+                   existed_before: bool) -> None:
+        try:
+            claim_new_collection(http_request.headers,
+                                 http_request.query_params, name,
+                                 existed_before)
+        except AccessDenied as e:
+            raise HTTPException(403, str(e))
 
     @app.post("/ask", response_model=AskResponse, tags=["Pipeline"])
     async def ask(request: AskRequest, http_request: Request) -> AskResponse:
-        _scope_check(http_request, request.collection)
-        _acl_check(http_request, request.collection)
+        _authorize_ask(http_request, request.collection, request.session_id)
         try:
-            return await run_ask(request)
+            return await run_ask(request, identity=identity_key(
+                http_request.headers, http_request.query_params))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception:
@@ -265,8 +279,10 @@ def create_app() -> FastAPI:
     @app.post("/ask/late", response_model=AskResponse, tags=["Pipeline"])
     async def ask_late(request: AskLateRequest, http_request: Request) -> AskResponse:
         """Late-detail patch over HTTP when the WebSocket is blocked."""
+        _authorize_ask(http_request, request.collection, request.session_id)
         try:
-            return await run_ask_late(request)
+            return await run_ask_late(request, identity=identity_key(
+                http_request.headers, http_request.query_params))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception:
@@ -296,34 +312,49 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/ask/stream", tags=["Pipeline"])
-    async def ask_stream_get(question: str, session_id: Optional[str] = None):
+    async def ask_stream_get(question: str, http_request: Request,
+                             session_id: Optional[str] = None,
+                             collection: Optional[str] = None):
         try:
-            request = AskRequest(question=question, session_id=session_id)
+            request = AskRequest(question=question, session_id=session_id,
+                                 collection=collection)
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))
-        return _sse_response(stream_ask(request))
+        _authorize_ask(http_request, request.collection, request.session_id)
+        return _sse_response(stream_ask(request, identity_key(
+            http_request.headers, http_request.query_params)))
 
     @app.post("/ask/stream", tags=["Pipeline"])
-    async def ask_stream_post(request: AskRequest):
-        return _sse_response(stream_ask(request))
+    async def ask_stream_post(request: AskRequest, http_request: Request):
+        _authorize_ask(http_request, request.collection, request.session_id)
+        return _sse_response(stream_ask(request, identity_key(
+            http_request.headers, http_request.query_params)))
 
     @app.get("/ask/late/stream", tags=["Pipeline"])
     async def ask_late_stream_get(
         late_detail: str,
+        http_request: Request,
         question: Optional[str] = None,
         session_id: Optional[str] = None,
+        collection: Optional[str] = None,
     ):
         try:
             request = AskLateRequest(
-                late_detail=late_detail, question=question, session_id=session_id
+                late_detail=late_detail, question=question,
+                session_id=session_id, collection=collection
             )
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))
-        return _sse_response(stream_ask_late(request))
+        _authorize_ask(http_request, request.collection, request.session_id)
+        return _sse_response(stream_ask_late(request, identity_key(
+            http_request.headers, http_request.query_params)))
 
     @app.post("/ask/late/stream", tags=["Pipeline"])
-    async def ask_late_stream_post(request: AskLateRequest):
-        return _sse_response(stream_ask_late(request))
+    async def ask_late_stream_post(request: AskLateRequest,
+                                   http_request: Request):
+        _authorize_ask(http_request, request.collection, request.session_id)
+        return _sse_response(stream_ask_late(request, identity_key(
+            http_request.headers, http_request.query_params)))
 
     # ── WebSocket streaming ───────────────────────────────────────────────
 
@@ -371,29 +402,39 @@ def create_app() -> FastAPI:
             docs.extend(found)
         return docs
 
-    def _scope_check(http_request: Request, collection: str | None) -> None:
-        if collection and not collection_token_ok(
-            collection, presented_token(http_request.headers, http_request.query_params)
-        ):
-            raise HTTPException(403, f"Token not scoped for collection '{collection}'.")
+    async def _decode_uploads_async(files) -> list[dict]:
+        # Parsing (zip/docx/pdf/CSV/OCR subprocess) is CPU/blocking work;
+        # keep it off the event loop so one upload cannot stall every
+        # live voice session on this instance.
+        import asyncio
+        return await asyncio.to_thread(_decode_uploads, files)
 
     @app.post("/upload", tags=["Collections"])
     async def upload(request: UploadRequest, http_request: Request):
-        _scope_check(http_request, request.collection)
-        _acl_check(http_request, request.collection, write=True)
-        docs = _decode_uploads(request.files)
+        _authorize(http_request, request.collection, write=True)
+        if request.collection:
+            _require_named_writer(http_request)
+        docs = await _decode_uploads_async(request.files)
         registry = get_registry()
         try:
             if request.collection:
                 if not valid_name(request.collection):
                     raise HTTPException(400, "Invalid collection name.")
-                col = registry.add_docs(request.collection, docs)
-                _claim_if_user(http_request, request.collection)
+                existed = registry.get_named(request.collection) is not None
+                import asyncio
+                col = await asyncio.to_thread(
+                    registry.add_docs, request.collection, docs)
+                _claim_new(http_request, request.collection, existed)
                 registry.select(request.session_id, request.collection)
             else:
-                col = registry.set_session_docs(request.session_id, docs, append=request.append)
+                import asyncio
+                col = await asyncio.to_thread(
+                    registry.set_session_docs, request.session_id, docs,
+                    append=request.append)
         except ValueError as e:
             raise HTTPException(413, str(e))
+        bind_session(request.session_id, http_request.headers,
+                     http_request.query_params, col.name)
         get_retriever_clear(request.session_id)
         return {"status": "indexed", "collection": col.name,
                 "documents": col.documents, "chunks": len(col.chunks),
@@ -401,7 +442,9 @@ def create_app() -> FastAPI:
                 "note": "Searchable in this session now — ask by voice or text."}
 
     @app.post("/upload/clear", tags=["Collections"])
-    async def upload_clear(request: CollectionSelectRequest):
+    async def upload_clear(request: CollectionSelectRequest,
+                           http_request: Request):
+        _guard_session_owner(http_request, request.session_id)
         get_registry().clear_session(request.session_id)
         get_retriever_clear(request.session_id)
         return {"status": "cleared", "collection": "default"}
@@ -429,24 +472,34 @@ def create_app() -> FastAPI:
 
     @app.post("/collections", tags=["Collections"])
     async def create_collection(request: CollectionCreateRequest, http_request: Request):
-        _scope_check(http_request, request.name)
-        _acl_check(http_request, request.name, write=True)
-        docs = _decode_uploads(request.files) if request.files else []
+        _authorize(http_request, request.name, write=True)
+        _require_named_writer(http_request)
+        registry = get_registry()
+        existed = registry.get_named(request.name) is not None
+        if existed and not admin_ok(http_request.headers,
+                                     http_request.query_params):
+            # Creating over an existing collection would replace its
+            # documents wholesale; use upload/upsert to add to one.
+            raise HTTPException(
+                409, f"Collection '{request.name}' already exists.")
+        docs = await _decode_uploads_async(request.files) if request.files else []
         try:
-            col = get_registry().create(request.name, docs)
+            import asyncio
+            col = await asyncio.to_thread(registry.create, request.name, docs)
         except ValueError as e:
             raise HTTPException(400, str(e))
-        _claim_if_user(http_request, request.name)
+        _claim_new(http_request, request.name, existed)
         return {"status": "created", **col.info()}
 
     @app.post("/collections/select", tags=["Collections"])
     async def select_collection(request: CollectionSelectRequest, http_request: Request):
-        _scope_check(http_request, request.collection)
-        _acl_check(http_request, request.collection)
+        _authorize(http_request, request.collection)
         try:
             selected = get_registry().select(request.session_id, request.collection)
         except ValueError as e:
             raise HTTPException(400, str(e))
+        bind_session(request.session_id, http_request.headers,
+                     http_request.query_params, selected)
         get_retriever_clear(request.session_id)
         return {"status": "selected", "collection": selected}
 
@@ -458,7 +511,17 @@ def create_app() -> FastAPI:
     # ── Accounts ───────────────────────────────────────────────────────
 
     @app.post("/auth/register", tags=["Accounts"])
-    async def auth_register(payload: dict):
+    async def auth_register(payload: dict, http_request: Request):
+        # Token mode is a closed deployment: public registration would
+        # let any stranger mint an account that satisfies token auth.
+        # Open/demo mode keeps self-registration; ALLOW_REGISTRATION
+        # overrides either way, and an operator presenting the app/admin
+        # token may always provision an account.
+        if not cfg.registration_allowed and not admin_ok(
+                http_request.headers, http_request.query_params):
+            raise HTTPException(
+                403, "Registration is disabled on this instance. "
+                     "Ask the operator for an account.")
         from app.accounts import (AccountValidationError,
                                   DuplicateAccountError, get_account_store)
         try:
@@ -486,10 +549,15 @@ def create_app() -> FastAPI:
     @app.post("/auth/logout", tags=["Accounts"])
     async def auth_logout(http_request: Request):
         from app.accounts import get_account_store
+        user = _current_user(http_request)
         token = presented_token(http_request.headers,
                                 http_request.query_params)
-        return {"status": "logged_out",
-                "revoked": get_account_store().logout(token)}
+        revoked = get_account_store().logout(token)
+        if user is not None:
+            # Drop claim/evidence state bound to this identity so a
+            # reused session_id cannot surface it after sign-out.
+            get_session_store().clear_for(owner_key=f"user:{user.id}")
+        return {"status": "logged_out", "revoked": revoked}
 
     @app.get("/auth/me", tags=["Accounts"])
     async def auth_me(http_request: Request):
@@ -504,6 +572,10 @@ def create_app() -> FastAPI:
                                    if acl.owner_of(c) not in (None, user.id)]}
 
     # ── Incremental document updates ───────────────────────────────────
+
+    async def _docs_from_payload_async(payload: dict) -> list[dict]:
+        import asyncio
+        return await asyncio.to_thread(_docs_from_payload, payload)
 
     def _docs_from_payload(payload: dict) -> list[dict]:
         if payload.get("documents"):
@@ -523,8 +595,7 @@ def create_app() -> FastAPI:
 
     @app.get("/collections/{name}/documents", tags=["Collections"])
     async def list_collection_documents(name: str, http_request: Request):
-        _scope_check(http_request, name)
-        _acl_check(http_request, name)
+        _authorize(http_request, name)
         try:
             docs = get_registry().list_documents(name)
         except KeyError as e:
@@ -534,21 +605,24 @@ def create_app() -> FastAPI:
     @app.put("/collections/{name}/documents", tags=["Collections"])
     async def upsert_collection_documents(name: str, payload: dict,
                                           http_request: Request):
-        _scope_check(http_request, name)
-        _acl_check(http_request, name, write=True)
-        docs = _docs_from_payload(payload)
+        _authorize(http_request, name, write=True)
+        _require_named_writer(http_request)
+        docs = await _docs_from_payload_async(payload)
+        existed = get_registry().get_named(name) is not None
         try:
-            result = get_registry().upsert_docs(name, docs)
+            import asyncio
+            result = await asyncio.to_thread(
+                get_registry().upsert_docs, name, docs)
         except ValueError as e:
             raise HTTPException(400, str(e))
-        _claim_if_user(http_request, name)
+        _claim_new(http_request, name, existed)
         return {"status": "indexed", **result}
 
     @app.delete("/collections/{name}/documents", tags=["Collections"])
     async def delete_collection_documents(name: str, payload: dict,
                                           http_request: Request):
-        _scope_check(http_request, name)
-        _acl_check(http_request, name, write=True)
+        _authorize(http_request, name, write=True)
+        _require_named_writer(http_request)
         ids = payload.get("ids") or []
         if not isinstance(ids, list) or not ids:
             raise HTTPException(400, "Provide 'ids': [document id or title, ...].")
@@ -574,6 +648,8 @@ def create_app() -> FastAPI:
         try:
             if payload.get("revoke"):
                 store.acl.revoke_read(name, user.id, reader.id)
+                get_session_store().clear_for(
+                    owner_key=f"user:{reader.id}", collection=name)
                 return {"status": "revoked", "collection": name,
                         "username": reader.username}
             store.acl.grant_read(name, user.id, reader.id)
@@ -594,6 +670,9 @@ def create_app() -> FastAPI:
         try:
             get_account_store().acl.set_public(
                 name, user.id, bool(payload.get("public")))
+            if not payload.get("public"):
+                get_session_store().clear_for(
+                    collection=name, except_owner_key=f"user:{user.id}")
         except KeyError as e:
             raise HTTPException(404, str(e))
         except PermissionError as e:
@@ -610,7 +689,7 @@ def create_app() -> FastAPI:
         return {"samples": _list()}
 
     @app.post("/samples/select", tags=["Samples"])
-    async def select_sample(payload: dict):
+    async def select_sample(payload: dict, http_request: Request):
         from app.samples import get_sample, load_sample_docs
         session_id = str(payload.get("session_id", ""))
         sample_id = str(payload.get("sample_id", ""))
@@ -629,6 +708,8 @@ def create_app() -> FastAPI:
                 registry.create(name, docs)
             registry.select(session_id, name)
             selected = name
+        bind_session(session_id, http_request.headers,
+                     http_request.query_params, selected)
         get_retriever_clear(session_id)
         return {"status": "selected", "sample": sample_id,
                 "collection": selected,
@@ -637,16 +718,10 @@ def create_app() -> FastAPI:
     # ── Answer export ──────────────────────────────────────────────────
 
     @app.post("/export", tags=["Pipeline"])
-    async def export_answer(payload: dict):
-        answer = payload.get("answer")
-        if not isinstance(answer, dict):
-            raise HTTPException(400, "Provide 'answer': the answer object "
-                                     "returned by /ask.")
-        if len(answer.get("claims") or []) > 200 or \
-                len(str(answer.get("answer", ""))) > 100_000:
-            raise HTTPException(413, "Answer too large to export.")
-        fmt = str(payload.get("format", "markdown")).lower()
-        question = payload.get("question") or answer.get("question")
+    async def export_answer(request: ExportRequest):
+        answer = request.answer.model_dump()
+        fmt = request.format.lower()
+        question = request.question or answer.get("question")
         from app.export import answer_to_markdown, answer_to_pdf
         if fmt in ("markdown", "md"):
             return Response(
@@ -654,20 +729,23 @@ def create_app() -> FastAPI:
                 media_type="text/markdown; charset=utf-8",
                 headers={"Content-Disposition":
                          'attachment; filename="prism-answer.md"'})
-        if fmt == "pdf":
-            return Response(
-                answer_to_pdf(answer, question=question),
-                media_type="application/pdf",
-                headers={"Content-Disposition":
-                         'attachment; filename="prism-answer.pdf"'})
-        raise HTTPException(400, "format must be 'markdown' or 'pdf'.")
+        return Response(
+            answer_to_pdf(answer, question=question),
+            media_type="application/pdf",
+            headers={"Content-Disposition":
+                     'attachment; filename="prism-answer.pdf"'})
 
     # ── Replay ────────────────────────────────────────────────────────────
 
     @app.post("/replay", response_model=ReplayResponse, tags=["Pipeline"])
-    async def replay(request: ReplayRequest) -> ReplayResponse:
+    async def replay(request: ReplayRequest,
+                     http_request: Request) -> ReplayResponse:
+        sid = request.session_id or (
+            request.chunks[0].session_id if request.chunks else None)
+        _authorize_ask(http_request, None, sid)
         try:
-            return await run_replay(request)
+            return await run_replay(request, identity=identity_key(
+                http_request.headers, http_request.query_params))
         except FileNotFoundError as e:
             raise HTTPException(status_code=404, detail=str(e))
         except ValueError as e:
@@ -688,7 +766,8 @@ def create_app() -> FastAPI:
         return session.to_state().model_dump()
 
     @app.post("/session/{session_id}/reset", tags=["Session"])
-    async def session_reset(session_id: str):
+    async def session_reset(session_id: str, http_request: Request):
+        _guard_session_owner(http_request, session_id)
         import uuid as _uuid
         try:
             _uuid.UUID(session_id)
@@ -783,6 +862,7 @@ def create_app() -> FastAPI:
             page = _inject_initial_state(
                 frontend_path.read_text(encoding="utf-8"), current_health()
             )
+            headers["Content-Security-Policy"] = _console_csp(page)
             return HTMLResponse(content=page, headers=headers,
                                 media_type="text/html; charset=utf-8")
         return HTMLResponse(
@@ -803,6 +883,30 @@ def create_app() -> FastAPI:
         return {"scenarios": sorted(scenarios)}
 
     return app
+
+
+def _console_csp(page: str) -> str:
+    """CSP for the demo console with script hashes, not unsafe-inline.
+
+    The console is one self-contained page; hashing its inline scripts
+    at serve time means injected markup cannot run script even though
+    the page itself is inline. Style keeps unsafe-inline (inline style
+    attributes); scripts do not.
+    """
+    import base64
+    import hashlib
+
+    from app.security import CSP
+    hashes = []
+    for match in re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>",
+                             page, flags=re.DOTALL):
+        digest = base64.b64encode(
+            hashlib.sha256(match.group(1).encode()).digest()).decode()
+        hashes.append(f"'sha256-{digest}'")
+    if not hashes:
+        return CSP
+    return CSP.replace("script-src 'self' 'unsafe-inline'",
+                       "script-src 'self' " + " ".join(hashes))
 
 
 def _inject_initial_state(page: str, health: HealthResponse) -> str:
@@ -900,7 +1004,8 @@ if __name__ == "__main__":
         "app.main:app", host="0.0.0.0",
         port=int(os.environ.get("PORT", "8000")), reload=False,
         workers=int(os.environ.get("WORKERS", cfg.workers)),
-        proxy_headers=True, forwarded_allow_ips="*",
+        proxy_headers=True,
+        forwarded_allow_ips="*" if cfg.trust_proxy else "127.0.0.1",
         ws_ping_interval=20, ws_ping_timeout=20,
         timeout_graceful_shutdown=int(cfg.shutdown_timeout_s),
     )

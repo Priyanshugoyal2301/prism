@@ -99,7 +99,9 @@ The defaults are the tested configuration.
 | `AUTH_MODE` | `open` | `open` or `token` — see the warning below |
 | `APP_API_TOKEN` | _(blank)_ | Bearer/`X-API-Key` token required when `AUTH_MODE=token` (fails closed if blank) |
 | `DEBUG_ADMIN` | `false` | Enables `GET /session/{id}/state`; keep off in production |
-| `ADMIN_TOKEN` | _(blank)_ | Reserved for admin endpoints |
+| `ADMIN_TOKEN` | _(blank)_ | Admin endpoints + sample-library mutation + provisioning accounts when registration is closed |
+| `ALLOW_REGISTRATION` | _(unset)_ | Public self-registration. Unset = on in open mode, off in token mode. `true`/`false` forces it |
+| `TRUST_PROXY` | `false` | Honour `X-Forwarded-For` (last hop) for per-IP rate limits. Only behind a proxy you control |
 | `CORS_ORIGINS` | `https://priyanshugoyal2301.github.io,http://localhost:8000,http://127.0.0.1:8000` | Comma-separated; `"*"` only for local experiments |
 | `MAX_CHUNK_LENGTH` | `2000` | Max characters per transcript chunk / question (enforced) |
 | `RATE_LIMIT_CHUNKS_PER_SEC` | `20` | Per-session WebSocket chunk rate (enforced) |
@@ -110,7 +112,7 @@ The defaults are the tested configuration.
 > `AUTH_MODE=open` (default) is a **public demo mode**: anyone who can
 > reach the server can query the corpus. For private documents or an LLM
 > key, set `AUTH_MODE=token` and a long random `APP_API_TOKEN` — enforced
-> (constant-time compare) on every route except `/` and `/health`, across
+> (constant-time compare) on every route except the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`), across
 > HTTP, SSE and WebSocket, failing closed if the token is blank.
 > `ADMIN_TOKEN` is reserved and currently unused. See
 > [security.md](security.md).

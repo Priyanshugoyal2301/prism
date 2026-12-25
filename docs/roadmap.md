@@ -15,7 +15,7 @@ tested, not when they're demoed once.
   sub-queries searched concurrently
 - [x] **Hybrid retrieval** — BM25 always; BGE-small + FAISS dense search
   auto-enabled when installed; Reciprocal Rank Fusion
-- [x] **Verified citations** — existence + support checks on every claim;
+- [x] **Citation grounding check** — existence, number/negation and support checks on every claim;
   invented document IDs rejected
 - [x] **Late-detail patching** — corrections patch only affected claims,
   with a v1 → v2 diff
@@ -34,7 +34,7 @@ tested, not when they're demoed once.
   slim BM25-only image for 512 MB instances
 - [x] **Telemetry & metrics** — per-stage structured events, `/metrics`
   aggregates, replayable scenarios, latency benchmark
-- [x] **Test suite** — 219 tests (`pytest -q`)
+- [x] **Test suite** — 232 tests (`pytest -q`)
 
 ## Next
 

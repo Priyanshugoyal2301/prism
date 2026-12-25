@@ -166,7 +166,7 @@ def test_zip_guards_entry_count_size_and_ratio(monkeypatch):
         detect_and_ingest("fake.zip", b"this is not a zip")
 
 
-@pytest.mark.skipif(shutil.which("tesseract"),
+@pytest.mark.skipif(bool(shutil.which("tesseract")),
                     reason="tesseract installed; unavailable-path not applicable")
 def test_ocr_unavailable_error_is_clear():
     with pytest.raises(OCRUnavailableError, match="tesseract"):

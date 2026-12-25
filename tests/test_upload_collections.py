@@ -76,16 +76,29 @@ def test_upload_rejections(client):
 
 def test_named_collections_create_select_ask(client):
     sid = str(uuid.uuid4())
-    r = client.post("/collections", json={"name": "handbook-test", "files": [
+    # Anonymous visitors cannot create named (shared) collections.
+    r = client.post("/collections", json={"name": "handbook-test", "files": []})
+    assert r.status_code == 401, r.text
+    client.post("/auth/register", json={"username": "handbook-user",
+                                        "password": "correct horse 9"})
+    tok = client.post("/auth/login", json={
+        "identifier": "handbook-user",
+        "password": "correct horse 9"}).json()["token"]
+    user = {"Authorization": f"Bearer {tok}"}
+    r = client.post("/collections", headers=user,
+                    json={"name": "handbook-test", "files": [
         {"name": "h.txt", "content_base64": b64(b"The handbook secret code word is mango-77 for staff.")}]})
     assert r.status_code == 200, r.text
-    assert any(c["name"] == "handbook-test" for c in client.get("/collections").json()["collections"])
-    r = client.post("/ask", json={"question": "What is the handbook secret code word?",
-                                  "session_id": sid, "collection": "handbook-test"})
+    assert any(c["name"] == "handbook-test" for c in
+               client.get("/collections", headers=user).json()["collections"])
+    r = client.post("/ask", headers=user,
+                    json={"question": "What is the handbook secret code word?",
+                          "session_id": sid, "collection": "handbook-test"})
     assert "mango-77" in r.json()["answer"]
     r = client.post("/collections/select", json={"session_id": sid, "collection": "nope-nope"})
     assert r.status_code == 400
-    r = client.post("/collections", json={"name": "../evil", "files": []})
+    r = client.post("/collections", headers=user,
+                    json={"name": "../evil", "files": []})
     assert r.status_code == 400
 
 

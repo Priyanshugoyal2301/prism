@@ -4,8 +4,11 @@ and security headers for prism.
 Threat model (see SECURITY.md): the public demo runs AUTH_MODE=open with a
 synthetic corpus and no LLM key, so the worst case is compute abuse. Anyone
 deploying with private documents or an LLM key must set AUTH_MODE=token and
-APP_API_TOKEN; token mode is enforced here for every route except ``/`` and
-``/health``, and fails closed when the token is missing.
+APP_API_TOKEN; token mode is enforced here for every route except the public
+paths (``/``, ``/health``, ``/ready``, ``/metrics``, ``/auth/register``,
+``/auth/login`` — registration itself is gated in token mode, see
+``Settings.registration_allowed``), and fails closed when the token is
+missing.
 """
 
 from __future__ import annotations
@@ -13,7 +16,6 @@ from __future__ import annotations
 import hmac
 from urllib.parse import urlparse
 
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -210,70 +212,164 @@ def _rate_limit_ok(key: str, limit: int) -> bool:
         return True
 
 
+def client_key_from(headers, client_host: str | None) -> str:
+    """Rate-limit identity for a request.
+
+    X-Forwarded-For is honoured only when TRUST_PROXY is set (a proxy
+    you control strips client-supplied values). Otherwise the direct
+    socket peer is the identity, so rotating the header cannot mint
+    fresh rate-limit buckets. Note uvicorn's --proxy-headers also
+    rewrites the peer from XFF; the shipped launch commands therefore
+    pin --forwarded-allow-ips to loopback unless TRUST_PROXY is on
+    (see Dockerfile / app.main)."""
+    if get_settings().trust_proxy:
+        # Last entry, not first: a client can prepend a spoofed value,
+        # but the trusted proxy appends the peer it actually saw, so
+        # the final hop is the one it vouches for (single-proxy setup).
+        parts = [p.strip() for p in
+                 (headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+        if parts:
+            return parts[-1]
+    return client_host or "unknown"
+
+
 def client_key(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return client_key_from(
+        request.headers, request.client.host if request.client else None)
 
 
-class SecurityMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+class SecurityMiddleware:
+    """Pure ASGI middleware (not BaseHTTPMiddleware) so the body-size
+    cap can count bytes as they arrive — chunked bodies have no
+    Content-Length — and replay the counted body downstream."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
         cfg = get_settings()
-        path = request.url.path
+        path = scope["path"]
+        method = scope["method"]
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1")
+                   for k, v in scope.get("headers", [])}
+        from urllib.parse import parse_qsl
+        query_params = dict(parse_qsl(
+            scope.get("query_string", b"").decode("latin-1")))
+        client_host = scope["client"][0] if scope.get("client") else None
+        client = client_key_from(headers, client_host)
 
-        # Body-size cap before parsing (content-length is advisory; the
-        # schema field caps are the second line of defence).
-        length = request.headers.get("content-length")
-        # Uploads carry base64 files; they get their own (still strict) cap.
+        # Body-size cap before parsing. Content-Length is only a fast
+        # path; bytes are counted as they arrive and the stream is
+        # cut off past the cap, so chunked encoding cannot bypass it.
         cap = (int(cfg.upload_max_total_bytes * 1.4) + 65536
                if path.startswith(("/upload", "/collections"))
                else cfg.max_request_bytes)
+        length = headers.get("content-length")
         if length and length.isdigit() and int(length) > cap:
-            return self._deny(413, "Request body too large.")
+            await self._deny(scope, receive, send, 413,
+                             "Request body too large.")
+            return
+        body = bytearray()
+        if method in ("POST", "PUT", "PATCH", "DELETE"):
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                body += message.get("body", b"")
+                if len(body) > cap:
+                    await self._deny(scope, receive, send, 413,
+                                     "Request body too large.")
+                    return
+                if not message.get("more_body"):
+                    break
+        raw = bytes(body)
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if sent:
+                # Park: returning http.disconnect here would make
+                # StreamingResponse cancel itself. The real disconnect
+                # listener is cancelled by the server when done.
+                import asyncio
+                await asyncio.Event().wait()
+            sent = True
+            return {"type": "http.request", "body": raw,
+                    "more_body": False}
 
         if path in ("/auth/register", "/auth/login"):
             # Public so users can sign in, but origin-checked and
             # tightly rate-limited: login is a credential-stuffing target.
-            if not origin_ok(request.headers.get("origin"), request.headers.get("host")):
-                return self._deny(403, "Origin not allowed.")
-            if not _rate_limit_ok("auth:" + client_key(request), 20):
-                return self._deny(429, "Too many sign-in attempts. Slow down.")
+            if not origin_ok(headers.get("origin"), headers.get("host")):
+                await self._deny(scope, replay_receive, send, 403,
+                                 "Origin not allowed.")
+                return
+            if not _rate_limit_ok("auth:" + client, 20):
+                await self._deny(scope, replay_receive, send, 429,
+                                 "Too many sign-in attempts. Slow down.")
+                return
         elif path not in PUBLIC_PATHS:
-            if not origin_ok(request.headers.get("origin"), request.headers.get("host")):
-                return self._deny(403, "Origin not allowed.")
+            if not origin_ok(headers.get("origin"), headers.get("host")):
+                await self._deny(scope, replay_receive, send, 403,
+                                 "Origin not allowed.")
+                return
             if cfg.auth_mode == "token" and not cfg.app_api_token.strip() \
-                    and not presented_token(request.headers, request.query_params).startswith(("prism_", "sess_")):
-                return self._deny(503, "AUTH_MODE=token but APP_API_TOKEN is not set.")
-            if not token_ok(request.headers, request.query_params):
-                return self._deny(401, "Missing or invalid API token.")
+                    and not presented_token(headers, query_params).startswith(("prism_", "sess_")):
+                await self._deny(scope, replay_receive, send, 503,
+                                 "AUTH_MODE=token but APP_API_TOKEN is not set.")
+                return
+            if not token_ok(headers, query_params):
+                await self._deny(scope, replay_receive, send, 401,
+                                 "Missing or invalid API token.")
+                return
             needed_scope = ("admin" if path.startswith("/admin")
                             else "ingest" if path.startswith(("/upload", "/collections"))
                             else "query")
-            if not scope_ok(request.headers, request.query_params, needed_scope):
-                return self._deny(403, f"API key lacks '{needed_scope}' scope.")
+            if not scope_ok(headers, query_params, needed_scope):
+                await self._deny(scope, replay_receive, send, 403,
+                                 f"API key lacks '{needed_scope}' scope.")
+                return
             if path.startswith(RATE_LIMITED_PREFIXES):
                 if not _rate_limit_ok(
-                    client_key(request), cfg.rate_limit_requests_per_min
-                ):
-                    return self._deny(429, "Rate limit exceeded. Slow down.")
+                        client, cfg.rate_limit_requests_per_min):
+                    await self._deny(scope, replay_receive, send, 429,
+                                     "Rate limit exceeded. Slow down.")
+                    return
 
         import time as _time
         _t0 = _time.perf_counter()
-        response = await call_next(request)
+        status_holder = {}
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                status_holder["status"] = message["status"]
+                existing = {k.decode("latin-1").lower()
+                            for k, _ in message.get("headers", [])}
+                extra = [(k.lower().encode(), v.encode())
+                         for k, v in SECURITY_HEADERS.items()
+                         if k.lower() not in existing]
+                message = {**message,
+                           "headers": list(message.get("headers", [])) + extra}
+            await send(message)
+
+        await self.app(scope, replay_receive, send_with_headers)
         try:
             from app.observability import get_metrics
-            get_metrics().inc("prism_http_requests_total", method=request.method,
-                              path=path, status=str(response.status_code))
+            get_metrics().inc("prism_http_requests_total", method=method,
+                              path=path,
+                              status=str(status_holder.get("status", 0)))
             get_metrics().observe_ms(
                 "prism_http_latency_ms", (_time.perf_counter() - _t0) * 1000,
                 path=path)
         except Exception:
             pass
-        for name, value in SECURITY_HEADERS.items():
-            response.headers.setdefault(name, value)
-        return response
 
     @staticmethod
-    def _deny(status: int, detail: str) -> JSONResponse:
+    async def _deny(scope, receive, send, status: int, detail: str):
         resp = JSONResponse(status_code=status, content={"detail": detail})
         for name, value in SECURITY_HEADERS.items():
             resp.headers.setdefault(name, value)
-        return resp
+        await resp(scope, receive, send)

@@ -185,6 +185,24 @@ class PgVectorStore:
         get_metrics().inc("prism_pgvector_upserts_total", float(len(rows)))
         return len(rows)
 
+    def delete_stale(self, collection: str, keep_chunk_ids) -> None:
+        """Delete rows in ``collection`` whose chunk_id is not kept.
+
+        Re-ingesting a corpus must not leave deleted/renamed documents
+        searchable via the dense/FTS legs. Called by ingest_to_db
+        after upserting the fresh set (replace semantics).
+        """
+        keep = list(dict.fromkeys(keep_chunk_ids))
+        with self._cursor() as cur:
+            if keep:
+                cur.execute(
+                    "DELETE FROM prism_chunks WHERE collection = %s "
+                    "AND chunk_id <> ALL(%s)", (collection, keep))
+            else:
+                cur.execute(
+                    "DELETE FROM prism_chunks WHERE collection = %s",
+                    (collection,))
+
     def delete_collection(self, collection: str) -> None:
         with self._cursor() as cur:
             cur.execute("DELETE FROM prism_chunks WHERE collection = %s",
@@ -288,8 +306,15 @@ def get_pgvector_store() -> Optional[PgVectorStore]:
 
 
 def ingest_to_db(docs: list[dict], collection: str = "default",
-                 store: PgVectorStore | None = None, embedder=None) -> int:
-    """Chunk docs, batch-embed, upsert into pgvector. Returns chunk count."""
+                 store: PgVectorStore | None = None, embedder=None,
+                 replace: bool = True) -> int:
+    """Chunk docs, batch-embed, upsert into pgvector. Returns chunk count.
+
+    Replace semantics by default: after upserting, rows in the
+    collection that are not part of this ingest are deleted, so
+    removed documents stop being searchable. Pass replace=False for
+    an additive ingest.
+    """
     from app.collections import docs_to_chunks
     store = store or get_pgvector_store()
     if store is None:
@@ -305,6 +330,8 @@ def ingest_to_db(docs: list[dict], collection: str = "default",
         part = chunks[i:i + batch]
         embeddings = embedder.embed_texts([c.text for c in part])
         total += store.upsert_chunks(part, embeddings, collection=collection)
+    if replace:
+        store.delete_stale(collection, [c.chunk_id for c in chunks])
     return total
 
 

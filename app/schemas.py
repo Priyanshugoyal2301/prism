@@ -10,7 +10,8 @@ import uuid
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import (BaseModel, ConfigDict, Field, field_validator,
+                      model_validator)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -252,6 +253,11 @@ class SessionState(BaseModel):
     sub_queries: dict[str, SubQuery] = Field(default_factory=dict)
     evidence_pool: dict[str, Chunk] = Field(default_factory=dict)  # chunk_id -> Chunk
     history: list[dict] = Field(default_factory=list)
+    # Session binding: identity + collection that produced the claims /
+    # evidence above. A different caller (or collection) reusing this
+    # session_id must not inherit them (see app/access.py bind_session).
+    owner_key: Optional[str] = None
+    collection: Optional[str] = None
     last_retrieval_query: Optional[str] = None
     last_retrieval_t: float = 0.0
 
@@ -506,3 +512,58 @@ class CollectionSelectRequest(BaseModel):
     def _sid(cls, v: str) -> str:
         uuid.UUID(v)
         return v
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Answer export (typed + bounded; was an untyped dict)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ExportCitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    chunk_id: str = Field(default="", max_length=512)
+    doc_id: str = Field(default="", max_length=512)
+    section: str = Field(default="", max_length=512)
+    support_score: float = Field(default=1.0, ge=0.0, le=1.0)
+    verified: bool = True
+
+
+class ExportClaim(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    claim_id: str = Field(default="", max_length=128)
+    text: str = Field(default="", max_length=10_000)
+    sub_query_id: str = Field(default="", max_length=128)
+    citations: list[ExportCitation] = Field(default_factory=list,
+                                            max_length=50)
+    is_uncertain: bool = False
+
+
+class ExportAnswer(BaseModel):
+    """The /ask answer object, bounded. Extra fields from the full
+    AskResponse (events, turn_record, ...) are ignored rather than
+    rendered, and the whole payload is size-capped."""
+    model_config = ConfigDict(extra="ignore")
+    answer: str = Field(default="", max_length=100_000)
+    question: Optional[str] = Field(default=None, max_length=2_000)
+    uncertainty: str = Field(default="", max_length=10_000)
+    claims: list[ExportClaim] = Field(default_factory=list, max_length=200)
+    citations: list[str] = Field(default_factory=list, max_length=500)
+
+    @field_validator("citations")
+    @classmethod
+    def _citation_lengths(cls, v: list[str]) -> list[str]:
+        if any(len(c) > 512 for c in v):
+            raise ValueError("citation entries are capped at 512 chars")
+        return v
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    answer: ExportAnswer
+    format: str = Field(default="markdown", max_length=16)
+    question: Optional[str] = Field(default=None, max_length=2_000)
+
+    @model_validator(mode="after")
+    def _format_known(self):
+        if self.format.lower() not in ("markdown", "md", "pdf"):
+            raise ValueError("format must be 'markdown' or 'pdf'")
+        return self

@@ -60,7 +60,7 @@ template:
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 \
-  --proxy-headers --forwarded-allow-ips=* \
+  --proxy-headers --forwarded-allow-ips=127.0.0.1 \
   --ws-ping-interval 20 --ws-ping-timeout 20
 ```
 
@@ -77,7 +77,7 @@ the persistent-store work on the [roadmap](roadmap.md).
 | RAM | Fits 512 MB free tiers | Needs well over 512 MB; give it ≥ 2 GB |
 | Matching | Exact terms, names, numbers | + meaning-based matches for paraphrases |
 | Startup | Seconds | Model download/load on first run |
-| Measured (642 chunks) | p50 0.68 ms | p50 0.81 ms |
+| Measured (642 chunks) | p50 0.68 ms | not measured with BGE loaded |
 
 prism detects the dense packages at startup and enables hybrid search
 automatically; the startup log states which mode is active. There is no

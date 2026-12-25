@@ -29,7 +29,7 @@ enforced, it says so.
 | **No transcript logging by default** | Telemetry records stage events and timings; transcript text is logged only if you set `LOG_TEXT=true`. |
 | **Secrets stay out of git** | Keys live in a git-ignored `.env` or platform env vars; the repo ships only `.env.example` with placeholders. |
 | **Container hygiene** | Docker image runs as a non-root user on a slim base, with a `/health` healthcheck; compose profile is read-only with all capabilities dropped. |
-| **Token auth** | `AUTH_MODE=token` + `APP_API_TOKEN` enforced (constant-time compare, fails closed) on every route except `/` and `/health` — HTTP, SSE and WebSocket. |
+| **Token auth** | `AUTH_MODE=token` + `APP_API_TOKEN` enforced (constant-time compare, fails closed) on every route except the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`) — HTTP, SSE and WebSocket. |
 | **Rate limiting & body cap** | Per-IP pipeline request limit (429), per-session WebSocket chunk limit, 64 KB default request-body cap (413). |
 | **Origin checks & headers** | Browser `Origin` must be same-origin or allowlisted (CSRF / cross-site WebSocket defence); CSP, `nosniff`, frame denial, referrer and permissions policies on every response. |
 | **No error leakage** | 500s and stream errors are generic; internal detail stays server-side. |

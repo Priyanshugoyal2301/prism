@@ -63,8 +63,9 @@ Each sub-query is searched in parallel (`app/retrieval/`):
   reranker is available behind `RERANK_ENABLED`.
 
 Measured on the bundled corpus (216 documents / 642 chunks, cache-cold):
-BM25 p50 0.68 ms, hybrid p50 0.81 ms. Reproduce with `python bench/latency.py`
-(or `make bench`).
+BM25 p50 0.68 ms. Hybrid dense latency has not been measured with the
+BGE model loaded, so no hybrid number is claimed. Reproduce with
+`python bench/latency.py` (or `make bench`).
 
 ### 5. Grounded synthesis
 
@@ -77,16 +78,23 @@ One answer is composed from all sub-query evidence (`app/synthesis/`):
   answer directly from chunk text. Same retrieval, same citations — plainer
   prose, zero cost, zero external calls.
 
-### 6. Citation verifier — trust, but check
+### 6. Citation grounding check — trust, but check
 
-Before you see the answer, every claim passes two checks
-(`app/synthesis/verifier.py`):
+Before you see the answer, every claim passes a deterministic lexical
+grounding check (`app/synthesis/verifier.py`):
 
 1. **Existence** — the cited chunk ID must be in the session's evidence
    pool. An invented document ID always fails here.
-2. **Support** — the claim text must actually be supported by the cited
-   chunk (lexical/embedding similarity against
-   `GROUNDING_LEXICAL_THRESHOLD` / `GROUNDING_COSINE_THRESHOLD`).
+2. **Hard mismatches** — every number in the claim must appear in the
+   best-matching source sentence, and negation must agree; a flipped
+   "not" or 5 → 500 fails however high the word overlap is.
+3. **Support** — content-word containment (with an adjacent-word blend)
+   against `GROUNDING_LEXICAL_THRESHOLD`, or embedding similarity
+   against `GROUNDING_COSINE_THRESHOLD` when dense search is loaded.
+
+This catches invented IDs, altered numbers, flipped negations and
+unsupported wording. It is not proof a claim is true: a claim can pass
+while still misreading its source.
 
 Claims that fail are removed, or flagged **uncertain** when evidence is
 partial — never silently presented as fact.
@@ -200,7 +208,7 @@ frontend/index.html  single-file live console (no build step)
 sample_docs/       4 example documents to ingest
 data/corpus/       bundled 216-document demo knowledge base
 bench/             latency benchmark + replayable scenarios
-tests/             pytest suite (219 tests)
+tests/             pytest suite (245 tests)
 ```
 
 Next: [configuration.md](configuration.md) ·

@@ -171,6 +171,15 @@ class Collection:
                 "chunks": len(self.chunks), "ephemeral": self.ephemeral}
 
 
+def _check_chunk_cap(n_chunks: int, name: str) -> None:
+    cap = get_settings().collection_max_chunks
+    if n_chunks > cap:
+        raise ValueError(
+            f"collection '{name}' would hold {n_chunks} chunks, over "
+            f"the {cap}-chunk limit; split it or raise "
+            "COLLECTION_MAX_CHUNKS")
+
+
 def docs_to_chunks(docs: list[dict]) -> list[Chunk]:
     from app.retrieval.index import CorpusLoader, SectionAwareChunker
     cfg = get_settings()
@@ -227,7 +236,9 @@ class CollectionRegistry:
         if not valid_name(name) or name == DEFAULT:
             raise ValueError("collection name must be 1-64 chars: letters, digits, - or _")
         docs = docs or []
-        col = Collection(name=name, chunks=docs_to_chunks(docs), documents=len(docs))
+        chunks = docs_to_chunks(docs)
+        _check_chunk_cap(len(chunks), name)
+        col = Collection(name=name, chunks=chunks, documents=len(docs))
         with self._lock:
             self._named[name] = col
         return col
@@ -238,8 +249,9 @@ class CollectionRegistry:
             if col is None:
                 col = Collection(name=name)
                 self._named[name] = col
-            col._replace_chunks(col.chunks + docs_to_chunks(docs),
-                                col.documents + len(docs))
+            new_chunks = col.chunks + docs_to_chunks(docs)
+            _check_chunk_cap(len(new_chunks), name)
+            col._replace_chunks(new_chunks, col.documents + len(docs))
             return col
 
     def get_named(self, name: str) -> Optional[Collection]:
@@ -331,6 +343,7 @@ class CollectionRegistry:
             if target is None:
                 new_chunks.extend(chunks)
                 added += 1
+        _check_chunk_cap(len(new_chunks), col.name)
         tombstone = [c for t in replacements for c in existing[t]["chunks"]]
         clear = [c for _, _, chunks in final.values() for c in chunks]
         col._replace_chunks(
@@ -510,9 +523,18 @@ class CollectionRegistry:
         else:
             self._store().save(session_id, docs)
             merged = docs
+        chunks = docs_to_chunks(merged)
+        try:
+            _check_chunk_cap(len(chunks), "session upload")
+        except ValueError:
+            try:
+                self._store().delete(session_id)
+            except Exception:
+                pass
+            raise
         with self._lock:
             col = Collection(name=f"session:{session_id[:8]}",
-                             chunks=docs_to_chunks(merged),
+                             chunks=chunks,
                              documents=len(merged), ephemeral=True)
             self._session_collections[session_id] = col
             self._selection[session_id] = col.name

@@ -51,6 +51,21 @@ from app.synthesis.verifier import CitationVerifier
 from app.telemetry import get_telemetry
 
 
+def _bind(session: Session, identity: str, session_id: str,
+          collection: Optional[str] = None) -> None:
+    """Bind session state to (identity, effective collection).
+
+    Clears inherited claims/evidence when either changed, so a reused
+    session_id cannot patch/surface a previous caller's answer.
+    """
+    name = collection if collection is not None else \
+        get_registry().selected_name(session_id)
+    if session.bind(identity, name):
+        get_controller().reset_session(session_id)
+        get_retriever().clear_session_cache(session_id)
+        get_telemetry().clear_session(session_id)
+
+
 class PipelineOrchestrator:
     """
     Orchestrates the full streaming RAG pipeline for one session.
@@ -401,7 +416,9 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
     """Handle a live WebSocket streaming session."""
     # Auth + origin + session-id shape are checked before accept so an
     # unauthorised socket never reaches the pipeline (CSWSH defence).
-    from app.security import origin_ok, rate_limiter, token_ok
+    from app.access import (AccessDenied, authorize_for_session,
+                            identity_key)
+    from app.security import client_key_from, origin_ok, rate_limiter, token_ok
     try:
         uuid.UUID(session_id)
     except ValueError:
@@ -413,7 +430,17 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
     if not token_ok(ws.headers, ws.query_params):
         await ws.close(code=4401, reason="Missing or invalid API token")
         return
-    client = ws.client.host if ws.client else "unknown"
+    # Collection ACL: the session may be pointed at a private named
+    # collection (selected earlier over HTTP). Same gate as every HTTP
+    # transport (app/access.py); re-checked per chunk below because the
+    # selection can change while the socket is open.
+    try:
+        authorize_for_session(ws.headers, ws.query_params, None, session_id)
+    except AccessDenied as e:
+        await ws.close(code=4403, reason=str(e)[:120])
+        return
+    client = client_key_from(ws.headers,
+                             ws.client.host if ws.client else None)
     if not rate_limiter.allow(f"ws:{client}", get_settings().rate_limit_requests_per_min):
         await ws.close(code=4429, reason="Rate limit exceeded")
         return
@@ -454,13 +481,45 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
 
             msg_type = msg.get("type", "chunk")
 
+            # Re-validate on EVERY message, not just connect: the
+            # account store is consulted fresh, so logout / token
+            # revocation / share revocation take effect mid-socket,
+            # and the session binding follows the current identity.
+            if not token_ok(ws.headers, ws.query_params):
+                await ws_send("error", {"code": "unauthorized",
+                                        "message": "Session token no "
+                                                   "longer valid"})
+                await ws.close(code=4401, reason="Token revoked")
+                return
+            identity = identity_key(ws.headers, ws.query_params)
+
             if msg_type == "reset":
+                # Only the bound identity may wipe the session; a
+                # stranger reusing the id must not clear (or probe) it.
+                if session.owner_key is not None \
+                        and session.owner_key != identity:
+                    await ws_send("error", {"code": "forbidden",
+                                            "message": "Session belongs "
+                                                       "to another caller"})
+                    continue
                 store.reset(session_id)
                 session = store.get_or_create(session_id)
+                _bind(session, identity, session_id)
                 get_controller().reset_session(session_id)
                 get_retriever().clear_session_cache(session_id)
                 await ws_send("reset_ack", {})
                 continue
+
+            try:
+                authorize_for_session(ws.headers, ws.query_params,
+                                      None, session_id)
+            except AccessDenied as e:
+                await ws_send("error", {"code": "forbidden",
+                                        "message": str(e)})
+                await ws.close(code=4403, reason="No access to the "
+                                                 "selected collection")
+                return
+            _bind(session, identity, session_id)
 
             if msg_type == "utterance_end":
                 # Force final processing of whatever is buffered
@@ -522,7 +581,8 @@ async def websocket_handler(ws: WebSocket, session_id: str) -> None:
 # HTTP one-turn fallback
 # ─────────────────────────────────────────────────────────────────────────────
 
-async def run_ask(request: AskRequest, emit=None) -> AskResponse:
+async def run_ask(request: AskRequest, emit=None,
+                  identity: str = "anon") -> AskResponse:
     """Run one complete question through the normal pipeline over HTTP.
 
     The browser uses this only when its WebSocket cannot open.  We collect the
@@ -539,6 +599,7 @@ async def run_ask(request: AskRequest, emit=None) -> AskResponse:
     store = get_session_store()
     store.reset(session_id)
     session = store.get_or_create(session_id)
+    _bind(session, identity, session_id, request.collection)
     get_controller().reset_session(session_id)
     get_retriever().clear_session_cache(session_id)
     tel = get_telemetry()
@@ -657,7 +718,8 @@ def _build_ask_response(
 
 
 
-async def run_ask_late(request: AskLateRequest, emit=None) -> AskResponse:
+async def run_ask_late(request: AskLateRequest, emit=None,
+                       identity: str = "anon") -> AskResponse:
     """Patch an answer with a late detail over HTTP (WebSocket fallback).
 
     Unlike /ask this does NOT reset the session: the late detail is fed to
@@ -672,6 +734,10 @@ async def run_ask_late(request: AskLateRequest, emit=None) -> AskResponse:
         get_registry().select(session_id, request.collection)
     store = get_session_store()
     session = store.get_or_create(session_id)
+    # Identity/collection change clears the prior answer before any
+    # patching: late detail can only patch the caller's own answer on
+    # the same collection it was produced from.
+    _bind(session, identity, session_id, request.collection)
     orchestrator = PipelineOrchestrator()
 
     events: list[tuple[str, dict[str, Any]]] = []
@@ -749,7 +815,7 @@ async def run_ask_late(request: AskLateRequest, emit=None) -> AskResponse:
 # proxies/extensions that kill upgrades or fetch often let it through),
 # events pushed progressively as the pipeline produces them.
 
-async def _sse_events(runner, request):
+async def _sse_events(runner, request, identity: str = "anon"):
     """Yield (event_type, payload) progressively while runner executes."""
     queue: asyncio.Queue = asyncio.Queue()
 
@@ -758,7 +824,7 @@ async def _sse_events(runner, request):
 
     async def work():
         try:
-            result = await runner(request, emit=emit)
+            result = await runner(request, emit=emit, identity=identity)
             result.transport = "sse"
             await queue.put(("ask_complete", result.model_dump(mode="json")))
         except ValueError as e:
@@ -784,19 +850,20 @@ async def _sse_events(runner, request):
             task.cancel()
 
 
-def stream_ask(request: AskRequest):
-    return _sse_events(run_ask, request)
+def stream_ask(request: AskRequest, identity: str = "anon"):
+    return _sse_events(run_ask, request, identity)
 
 
-def stream_ask_late(request: AskLateRequest):
-    return _sse_events(run_ask_late, request)
+def stream_ask_late(request: AskLateRequest, identity: str = "anon"):
+    return _sse_events(run_ask_late, request, identity)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Replay runner
 # ─────────────────────────────────────────────────────────────────────────────
 
-async def run_replay(request: ReplayRequest) -> ReplayResponse:
+async def run_replay(request: ReplayRequest,
+                     identity: str = "anon") -> ReplayResponse:
     """
     Run a scripted scenario replay.
     Loads chunks from a bundled scenario or inline chunks, plays them at speed.
@@ -810,6 +877,7 @@ async def run_replay(request: ReplayRequest) -> ReplayResponse:
     store = get_session_store()
     store.reset(session_id)
     session = store.get_or_create(session_id)
+    _bind(session, identity, session_id)
     get_controller().reset_session(session_id)
     get_retriever().clear_session_cache(session_id)
 

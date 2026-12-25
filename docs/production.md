@@ -35,7 +35,7 @@ Redis publish no ports; they are reachable only on the Compose
 network.
 
 `AUTH_MODE=token` is forced in the production Compose file and the
-ConfigMap. In token mode every route except `/` and `/health`
+ConfigMap. In token mode every route except the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`)
 requires the token (constant-time compare, fails closed if
 `APP_API_TOKEN` is blank). `AUTH_MODE=open` is a public-demo mode:
 anyone who can reach the server can query the corpus and spend your
@@ -87,7 +87,7 @@ The image runs uvicorn directly:
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 \
-  --proxy-headers --forwarded-allow-ips=* \
+  --proxy-headers --forwarded-allow-ips=127.0.0.1 \
   --ws-ping-interval 20 --ws-ping-timeout 20 \
   --timeout-graceful-shutdown 25
 ```
@@ -96,12 +96,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 \
   sessions, collections, caches and the index are in-process. More
   workers = divergent state. Scale with containers/pods (sticky)
   until sessions move to Redis. See scaling.md.
-- `--forwarded-allow-ips=*` trusts `X-Forwarded-*` from anyone who can
-  reach the app port. That is only safe because the Compose file
-  binds loopback behind your proxy and k8s exposes the app via
-  Service/Ingress. If the app port becomes directly reachable, pin
-  this to your proxy's addresses — otherwise clients can spoof their
-  source IP and dodge per-IP rate limits.
+- `--forwarded-allow-ips=127.0.0.1` trusts `X-Forwarded-*` only from
+  loopback. Widening it to `*` lets anyone who can reach the app port
+  spoof their source IP and dodge per-IP rate limits. Rate-limit
+  identity separately honours `X-Forwarded-For` only when
+  `TRUST_PROXY=true` (set that only behind a proxy you control, which
+  appends the real client IP; the last hop is used).
 - **gunicorn is not installed.** The usual production pattern
   (`gunicorn -k uvicorn.workers.UvicornWorker`) buys process
   supervision and worker recycling, but with `--workers 1` it adds a

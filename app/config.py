@@ -44,6 +44,12 @@ class Settings(BaseSettings):
         return v
 
     @property
+    def registration_allowed(self) -> bool:
+        if self.allow_registration is not None:
+            return self.allow_registration
+        return self.auth_mode != "token"
+
+    @property
     def rules_only_mode(self) -> bool:
         """True when no LLM key is provided — entire pipeline runs rule-based."""
         return not self.llm_api_key.strip()
@@ -80,13 +86,29 @@ class Settings(BaseSettings):
 
     # ── Grounding ─────────────────────────────────────────────────────────────
     grounding_cosine_threshold: float = 0.35   # R6: claim-support scoring
-    grounding_lexical_threshold: float = 0.20
+    # Raised from 0.20: at 0.20 a claim sharing a fifth of its content
+    # words with the source passed. 0.35 (with the bigram blend in
+    # verifier.py) still passes faithful paraphrases, which score
+    # well above it, and rejects vocabulary-reuse nonsense.
+    grounding_lexical_threshold: float = 0.35
 
     # ── Security ──────────────────────────────────────────────────────────────
     auth_mode: str = "open"
     app_api_token: str = ""
     debug_admin: bool = False
     admin_token: str = ""
+    # Public self-registration (POST /auth/register). Unset = allowed in
+    # open/demo mode, disabled in token mode (a stranger must not be able
+    # to mint an account that satisfies token-mode auth). Set
+    # ALLOW_REGISTRATION=true to opt in explicitly; in token mode a
+    # request presenting APP_API_TOKEN/ADMIN_TOKEN may always register
+    # (operator-provisioned accounts).
+    allow_registration: bool | None = None
+    # Trust X-Forwarded-For for rate-limit client identity. Only enable
+    # behind a proxy you control that strips/sets the header; otherwise
+    # clients can rotate it to bypass per-IP limits. The direct socket
+    # peer is used when false (default).
+    trust_proxy: bool = False
     # Comma-separated browser origins allowed to call the API.
     # Default: the GitHub Pages frontend + local dev. Override with
     # the CORS_ORIGINS env var (e.g. "*" only for local experiments).
@@ -117,6 +139,9 @@ class Settings(BaseSettings):
     upload_max_files: int = 10
     upload_max_file_bytes: int = 2 * 1024 * 1024
     upload_max_total_bytes: int = 8 * 1024 * 1024
+    # Hard ceiling per named/session collection (chunks). Bounds memory
+    # a single collection can pin via repeated uploads/upserts.
+    collection_max_chunks: int = 20_000
 
     # ── Production / scaling ─────────────────────────────────────────────
     # DATABASE_URL set -> pgvector dense retrieval (see app/retrieval/pgvector.py).

@@ -1,9 +1,8 @@
 # render.yaml — Render Blueprint for the prism backend (free tier).
 #
 # Deploy: Render dashboard -> New -> Blueprint -> pick this repo.
-# The static frontend is hosted separately on GitHub Pages
-# (.github/workflows/pages.yml); after this service is live, set
-# API_BASE in frontend/index.html to this service's URL and push.
+# This service serves the console itself at /; no separate static
+# hosting is required.
 #
 # Free-tier notes: 512 MB RAM, so the image installs the slim
 # BM25-only dependencies (requirements-deploy.txt). Dense retrieval
@@ -21,6 +20,11 @@ services:
     envVars:
       - key: AUTH_MODE
         value: open
+      # Render's edge is the only ingress and appends the real client
+      # IP to X-Forwarded-For; trusting it keeps per-IP rate limits
+      # per-visitor instead of one shared bucket for the whole demo.
+      - key: TRUST_PROXY
+        value: "true"
       - key: LOG_LEVEL
         value: INFO
       - key: LOG_TEXT

@@ -876,7 +876,14 @@ try {
 function wsUrl(sessionId) {
   var u = new URL(API);
   u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
-  return u.origin + u.pathname + "/ws/stream/" + encodeURIComponent(sessionId);
+  var url = u.origin + u.pathname + "/ws/stream/" + encodeURIComponent(sessionId);
+  /* Browsers cannot set headers on a WebSocket; the session token rides
+     as a query param so private collections stay owner-only here too. */
+  try {
+    var t = sessionStorage.getItem("prismToken");
+    if (t) url += "?api_key=" + encodeURIComponent(t);
+  } catch (e) {}
+  return url;
 }
 function newSessionId() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -1793,6 +1800,10 @@ function runSse(path, params, onEvent, opts) {
   opts = opts || {};
   return new Promise(function (resolve, reject) {
     if (typeof EventSource === "undefined") { reject(new Error("EventSource unsupported")); return; }
+    try {
+      var tok = sessionStorage.getItem("prismToken");
+      if (tok && !params.api_key) params = Object.assign({}, params, { api_key: tok });
+    } catch (e) {}
     var qs = Object.keys(params).filter(function (k) {
       return params[k] !== null && params[k] !== undefined && params[k] !== "";
     }).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
@@ -2688,7 +2699,7 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
       });
     })).then(function (payload) {
       var headers = { "Content-Type": "application/json" };
-      try { var t = localStorage.getItem("prismToken");
+      try { var t = sessionStorage.getItem("prismToken");
         if (t) headers["Authorization"] = "Bearer " + t; } catch (e) {}
       return fetch(API + "/upload", {
         method: "POST", headers: headers,
@@ -2854,7 +2865,7 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
 /* Sample libraries, optional account, answer export. */
 (function () {
   var API = window.__prismApi || window.location.origin;
-  function token() { try { return localStorage.getItem("prismToken"); } catch (e) { return null; } }
+  function token() { try { localStorage.removeItem("prismToken"); return sessionStorage.getItem("prismToken"); } catch (e) { return null; } }
   function headers() {
     var h = { "Content-Type": "application/json" };
     var t = token(); if (t) h["Authorization"] = "Bearer " + t;
@@ -2901,7 +2912,7 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
   var loginBtn = document.getElementById("loginBtn");
   if (loginBtn) loginBtn.addEventListener("click", function () {
     authCall("/auth/login", function (d) {
-      try { localStorage.setItem("prismToken", d.token); } catch (e) {}
+      try { sessionStorage.setItem("prismToken", d.token); } catch (e) {}
       refreshAuth();
     });
   });
@@ -2915,7 +2926,7 @@ safeInit("fetchMetrics", function () { fetchMetrics(false); });
   if (logoutBtn) logoutBtn.addEventListener("click", function () {
     fetch(API + "/auth/logout", { method: "POST", headers: headers() })
       .finally(function () {
-        try { localStorage.removeItem("prismToken"); } catch (e) {}
+        try { sessionStorage.removeItem("prismToken"); } catch (e) {}
         say("authStatus", "Signed out."); refreshAuth();
       });
   });

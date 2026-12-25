@@ -32,6 +32,13 @@ SUPPORTED = {".txt", ".md", ".markdown", ".pdf", ".docx", ".html", ".htm"}
 MAX_FILE_BYTES = 20 * 1024 * 1024   # per file
 MAX_FILES = 1000
 MAX_PDF_PAGES = 500
+# DOCX guards: document.xml is the only member parsed, and it is parsed
+# streaming (iterparse) under a hard size cap — a small .docx must not
+# expand into hundreds of MB of XML tree in memory.
+MAX_DOCX_MEMBERS = 500
+MAX_DOCX_TOTAL_BYTES = 10 * 1024 * 1024
+MAX_DOCX_XML_BYTES = 5 * 1024 * 1024
+MAX_EXTRACTED_CHARS = 2_000_000
 
 
 def slugify(stem: str) -> str:
@@ -104,12 +111,23 @@ def read_pdf(path: Path, data: bytes | None = None) -> str:
             f"{path.name}: PDF support needs the optional pypdf package — "
             "install it with `pip install pypdf`, or convert the PDF to .txt/.md first."
         ) from None
-    reader = PdfReader(io.BytesIO(data) if data is not None else str(path))
-    if len(reader.pages) > MAX_PDF_PAGES:
-        raise RuntimeError(f"{path.name}: {len(reader.pages)} pages exceeds the {MAX_PDF_PAGES}-page ingest limit.")
+    try:
+        reader = PdfReader(io.BytesIO(data) if data is not None else str(path))
+        n_pages = len(reader.pages)
+    except Exception as e:
+        raise RuntimeError(f"{path.name}: could not parse PDF ({type(e).__name__}).") from None
+    if n_pages > MAX_PDF_PAGES:
+        raise RuntimeError(f"{path.name}: {n_pages} pages exceeds the {MAX_PDF_PAGES}-page ingest limit.")
     pages = []
+    total_chars = 0
     for i, page in enumerate(reader.pages, 1):
-        text = (page.extract_text() or "").strip()
+        try:
+            text = (page.extract_text() or "").strip()
+        except Exception:
+            continue  # one broken page must not kill the document
+        total_chars += len(text)
+        if total_chars > MAX_EXTRACTED_CHARS:
+            raise RuntimeError(f"{path.name}: extracted text exceeds the ingest size limit.")
         if text:
             pages.append(f"## Page {i}\n\n{text}")
     return "\n\n".join(pages)
@@ -143,37 +161,77 @@ def read_html(data: bytes) -> tuple[str | None, str]:
     return parser.title, "\n\n".join(parser.blocks)
 
 def read_docx(data: bytes, name: str = "document.docx") -> tuple[str | None, str]:
-    """DOCX is a zip of XML; parse word/document.xml with stdlib only.
-    Guards against zip bombs via member count / uncompressed size caps."""
+    """DOCX is a zip of XML; stream-parse word/document.xml (stdlib only).
+
+    Guards: member count, total uncompressed size, a hard cap on
+    document.xml itself, DTD/entity refusal, and iterparse with element
+    clearing so peak memory tracks paragraph size, not document size.
+    """
     try:
-        zf=zipfile.ZipFile(io.BytesIO(data))
+        zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise RuntimeError(f"{name}: not a valid .docx file.") from None
-    infos=zf.infolist()
-    if len(infos)>2000 or sum(i.file_size for i in infos)>100*1024*1024:
+    infos = zf.infolist()
+    if len(infos) > MAX_DOCX_MEMBERS or \
+            sum(i.file_size for i in infos) > MAX_DOCX_TOTAL_BYTES:
         raise RuntimeError(f"{name}: .docx archive too large to ingest safely.")
     try:
-        xml=zf.read("word/document.xml")
+        info = zf.getinfo("word/document.xml")
     except KeyError:
         raise RuntimeError(f"{name}: .docx has no word/document.xml.") from None
-    if len(xml)>50*1024*1024:
-        raise RuntimeError(f"{name}: .docx document.xml too large.")
-    root=ElementTree.fromstring(xml)
-    ns="{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    title=None; blocks=[]
-    for para in root.iter(f"{ns}p"):
-        style=""
-        ppr=para.find(f"{ns}pPr")
-        if ppr is not None:
-            st=ppr.find(f"{ns}pStyle")
-            if st is not None: style=st.get(f"{ns}val","") or ""
-        text="".join(n.text or "" for n in para.iter(f"{ns}t")).strip()
-        if not text: continue
-        if style.lower().startswith(("heading","title")):
-            if title is None: title=text
-            blocks.append(f"## {text}")
-        else: blocks.append(text)
+    if info.file_size > MAX_DOCX_XML_BYTES:
+        raise RuntimeError(
+            f"{name}: .docx document.xml is {info.file_size // (1024*1024)} MB, "
+            f"over the {MAX_DOCX_XML_BYTES // (1024*1024)} MB ingest limit.")
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    title = None
+    blocks: list[str] = []
+    total_chars = 0
+    try:
+        with zf.open(info) as fh:
+            head = fh.read(4096)
+            if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+                raise RuntimeError(f"{name}: .docx with DTD/entities is refused.")
+            stream = io.BytesIO(head)
+            # Chain the sniffed head back in front of the remaining stream.
+            class _Chained(io.RawIOBase):
+                def readable(self): return True
+                def readinto(self, b):
+                    chunk = stream.read(len(b)) or fh.read(len(b))
+                    b[:len(chunk)] = chunk
+                    return len(chunk)
+            for _event, para in ElementTree.iterparse(
+                    io.BufferedReader(_Chained()), events=("end",)):
+                if para.tag != f"{ns}p":
+                    continue
+                style = ""
+                ppr = para.find(f"{ns}pPr")
+                if ppr is not None:
+                    st = ppr.find(f"{ns}pStyle")
+                    if st is not None:
+                        style = st.get(f"{ns}val", "") or ""
+                text = "".join(n.text or "" for n in para.iter(f"{ns}t")).strip()
+                para.clear()
+                if not text:
+                    continue
+                total_chars += len(text)
+                if total_chars > MAX_EXTRACTED_CHARS:
+                    raise RuntimeError(
+                        f"{name}: extracted text exceeds the ingest size limit.")
+                if style.lower().startswith(("heading", "title")):
+                    if title is None:
+                        title = text
+                    blocks.append(f"## {text}")
+                else:
+                    blocks.append(text)
+    except ElementTree.ParseError:
+        raise RuntimeError(f"{name}: .docx document.xml is not valid XML.") from None
+    except (zipfile.BadZipFile, RuntimeError, OSError) as e:
+        if isinstance(e, RuntimeError) and "ingest" in str(e) or "refused" in str(e):
+            raise
+        raise RuntimeError(f"{name}: could not read .docx ({type(e).__name__}).") from None
     return title, "\n\n".join(blocks)
+
 
 def ingest_bytes(name: str, data: bytes, chunk_words: int = 300, overlap_words: int = 40) -> dict | None:
     """Ingest one uploaded/in-memory file. Filename is never used as a path."""

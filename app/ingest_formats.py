@@ -59,12 +59,18 @@ __all__ = [
     "looks_like_scanned_pdf",
 ]
 
-MAX_ZIP_ENTRIES = 1000
-MAX_ZIP_FILE_BYTES = 20 * 1024 * 1024        # per entry, matches app.ingest
-MAX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024      # whole archive, uncompressed
-MAX_COMPRESSION_RATIO = 200                  # uncompressed : compressed
-RATIO_CHECK_MIN_BYTES = 1024 * 1024          # ratio check only above 1 MB
-MAX_OCR_PAGES = 100                          # scanned-PDF OCR page cap
+# Uploads are capped at 8 MB total before this code runs; expansion
+# caps stay in that neighbourhood so a small archive cannot pin
+# hundreds of MB of parsed text in memory.
+MAX_ZIP_ENTRIES = 500
+MAX_ZIP_FILE_BYTES = 4 * 1024 * 1024         # per entry, uncompressed
+MAX_ZIP_TOTAL_BYTES = 16 * 1024 * 1024       # whole archive, uncompressed
+MAX_COMPRESSION_RATIO = 100                  # uncompressed : compressed
+RATIO_CHECK_MIN_BYTES = 256 * 1024           # ratio check above 256 KB
+MAX_OCR_PAGES = 20                           # scanned-PDF OCR page cap
+MAX_CSV_ROWS = 20_000
+MAX_CSV_COLS = 200
+MAX_CSV_FIELD_CHARS = 65_536
 CSV_ROWS_PER_SECTION = 25
 
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
@@ -141,7 +147,21 @@ def _read_zip(data: bytes, label: str = "archive.zip") -> list[tuple[str, bytes]
                     "possible zip bomb."
                 )
         try:
-            raw = zf.read(info)
+            chunks, got = [], 0
+            with zf.open(info) as fh:
+                while True:
+                    chunk = fh.read(256 * 1024)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if got > MAX_ZIP_FILE_BYTES:
+                        raise ValueError(
+                            f"{label}: entry {name!r} expands past the "
+                            f"{MAX_ZIP_FILE_BYTES // (1024 * 1024)} MB per-file limit.")
+                    chunks.append(chunk)
+            raw = b"".join(chunks)
+        except ValueError:
+            raise
         except (zipfile.BadZipFile, RuntimeError, OSError) as e:
             raise ValueError(f"{label}: could not read entry {name!r} ({e}).") from None
         if len(raw) != info.file_size:
@@ -293,8 +313,21 @@ def _csv_doc(arcname: str, data: bytes, source_format: str,
         dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    rows = [row for row in csv.reader(io.StringIO(text), dialect)
-            if any(cell.strip() for cell in row)]
+    csv.field_size_limit(MAX_CSV_FIELD_CHARS)
+    try:
+        rows = []
+        for row in csv.reader(io.StringIO(text), dialect):
+            if len(row) > MAX_CSV_COLS:
+                raise ValueError(
+                    f"{arcname}: CSV row has {len(row)} columns, over the "
+                    f"{MAX_CSV_COLS}-column limit.")
+            if any(cell.strip() for cell in row):
+                rows.append(row)
+            if len(rows) > MAX_CSV_ROWS:
+                raise ValueError(
+                    f"{arcname}: CSV exceeds the {MAX_CSV_ROWS}-row limit.")
+    except csv.Error as e:
+        raise ValueError(f"{arcname}: could not parse CSV ({e}).") from None
     if len(rows) < 2:
         return None  # header only (or empty): nothing to search
     header = [cell.strip() or f"Column {i + 1}" for i, cell in enumerate(rows[0])]

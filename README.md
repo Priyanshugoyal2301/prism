@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="219 tests" src="https://img.shields.io/badge/tests-219%20passing-brightgreen">
+  <img alt="245 tests" src="https://img.shields.io/badge/tests-245%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -70,7 +70,7 @@ can verify:
 |---|---|---|---|
 | When retrieval starts | After you hit send | As you type | **While you are still speaking** |
 | Compound questions | One blended search | One query string | **Split into parallel sub-queries**, each searched separately |
-| Citations | Sometimes, often unverified | The result list itself | **Every claim cited and checked** against its source chunk; invented document IDs are rejected |
+| Citations | Sometimes, often unverified | The result list itself | **Every claim cited**, then put through a lexical grounding check against its source chunk (invented document IDs, altered numbers and flipped negations are rejected) |
 | You add a late detail | Restart the whole turn | Re-type the search | **Only the affected claim is patched**, with a visible v1 → v2 diff |
 | Needs an LLM API key | Usually | No | **No** — rules-only mode is fully functional |
 | If WebSocket is blocked | Chat breaks | n/a | **Falls back WebSocket → SSE → HTTP** automatically |
@@ -82,7 +82,7 @@ can verify:
 |---|---|
 | 🎙️ **Live voice retrieval** | Tap **Speak** once and keep talking. Document cards and citations appear mid-sentence — there is no send step. Pause, and the final cited answer lands. |
 | 🔀 **Parallel decomposition** | "What is the late fee *and* when does the bakery open?" becomes two searches run at the same time, not one muddled query. |
-| 📌 **Verified citations** | Each claim is checked against the chunk it cites. Unsupported claims are dropped or flagged uncertain; a citation to a document that does not exist can never pass. |
+| 📌 **Citation grounding check** | Each claim is checked against the chunk it cites (lexical grounding: invented IDs, altered numbers, flipped negations fail). Unsupported claims are dropped or flagged uncertain; a citation to a document that does not exist can never pass. |
 | ✏️ **Late-detail patching** | "Actually, 45 people, vegetarian only" patches only the affected claim and shows the diff — no full restart. |
 | 🔍 **Hybrid retrieval** | BM25 keyword search always on; dense search (BGE-small embeddings + FAISS) joins automatically when installed, fused with Reciprocal Rank Fusion. |
 | 📂 **Bring your own documents** | Drag-and-drop into the console, or `python -m app.ingest my_docs/` for `.txt` / `.md` / `.pdf` / `.docx` / `.html`, headings kept as citable sections. |
@@ -148,7 +148,10 @@ Prefer `make`? `make run`, `make ingest DOCS=my_folder`, `make demo`,
 ## Voice, live
 
 1. Open the console and tap **Speak** (Chrome or Edge — voice uses the
-   browser's built-in speech recognition; no audio is uploaded to prism).
+   browser's built-in speech recognition; no audio is uploaded to prism —
+   but note the browser's speech service itself may send audio to its
+   vendor, e.g. Google in Chrome or Microsoft in Edge, under that
+   browser's privacy policy).
 2. Keep talking. As words settle, prism decides the question is
    retrievable and document cards with citations appear **mid-sentence**.
 3. Pause. The final answer lands with citations, read aloud if you enable
@@ -210,7 +213,7 @@ Kubernetes manifests in `k8s/`. Guides: [docs/production.md](docs/production.md)
 [docs/scaling.md](docs/scaling.md).
 
 Honest status: the production layer is code-complete and tested against
-fake DB/Redis layers (219 tests); it has **not** been load-tested
+fake DB/Redis layers (245 tests); it has **not** been load-tested
 against live Postgres/Redis/a cluster in CI. Stage it — schema, ingest,
 recall, `bench/load.py` — before trusting it with real traffic.
 Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
@@ -230,8 +233,11 @@ Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
    Rank Fusion (k = 60).
 4. **Grounded synthesis** composes one answer from the evidence — LLM-written
    if a key is set, extractive if not.
-5. **Citation verifier** checks every claim against its cited chunk before
-   you see it. Claims that fail are removed or flagged uncertain.
+5. **Citation grounding check** — a deterministic lexical check of every
+   claim against its cited chunk before you see it: invented document IDs,
+   numbers that do not appear in the source, and flipped negations fail;
+   claims that fail are removed or flagged uncertain. It is a grounding
+   check, not proof the claim is true.
 6. **Late details** re-run only the affected sub-query and patch the answer,
    showing exactly what changed.
 
@@ -241,8 +247,9 @@ Deep dive: [docs/how-it-works.md](docs/how-it-works.md).
 
 Measured on the bundled demo corpus (216 documents / 642 chunks, BM25-only
 as deployed on the free tier, cache-cold, 12 queries × 50 rounds,
-`bench/latency.py`): **BM25 p50 0.68 ms / p95 0.98 ms** at 642 chunks;
-hybrid p50 0.81 ms. Offline replay of the bundled scenarios completes in
+`bench/latency.py`): **BM25 p50 0.68 ms / p95 0.98 ms** at 642 chunks.
+(Hybrid dense latency has not been measured with the BGE model loaded,
+so no hybrid number is claimed.) Offline replay of the bundled scenarios completes in
 **~160 ms end-to-end** (rules-only, n = 3 scenarios). Retrieval is not the
 bottleneck — network and free-tier cold-start wake (~50 s) are. These are
 small-corpus numbers; latency at larger corpus sizes is on the
@@ -304,13 +311,13 @@ Full reference for every variable: [docs/configuration.md](docs/configuration.md
 ## Security
 
 prism is designed to be safe to run on your own machine or behind your own
-proxy: no secrets in the repo (keys live in a git-ignored `.env`), citation
-verification rejects invented document IDs, retrieved text is treated as
+proxy: no secrets in the repo (keys live in a git-ignored `.env`), the citation
+grounding check rejects invented document IDs, retrieved text is treated as
 data — never as instructions — and transcript text is not logged unless you
 explicitly turn `LOG_TEXT` on. The demo runs open by design (synthetic
 corpus, no LLM key); for private documents or an LLM key set
-`AUTH_MODE=token` + `APP_API_TOKEN` — enforced on every route except `/`
-and `/health`, with per-IP rate limits, body-size caps, browser-origin
+`AUTH_MODE=token` + `APP_API_TOKEN` — enforced on every route except
+the public paths (`/`, `/health`, `/ready`, `/metrics`, `/auth/login`, and `/auth/register` — registration itself is disabled in token mode unless `ALLOW_REGISTRATION=true`), with per-IP rate limits, body-size caps, browser-origin
 checks and security headers. Before exposing an instance publicly, read
 the hardening checklist.
 
@@ -382,7 +389,7 @@ Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
 Small, focused pull requests are the fastest to merge. The ground rules in
 one line each: citations are sacred, degrade don't die, honest numbers, no
-secrets in the repo. Setup, tests (219 of them — `pytest -q`) and the full
+secrets in the repo. Setup, tests (245 of them — `pytest -q`) and the full
 rules: [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature ideas use
 the [issue templates](https://github.com/Priyanshugoyal2301/prism/issues/new/choose).
 
@@ -394,7 +401,7 @@ If prism helps your research or product, please cite it — GitHub's
 ```bibtex
 @software{goyal_prism,
   author  = {Goyal, Priyanshu},
-  title   = {prism: streaming live RAG with verified citations},
+  title   = {prism: streaming live RAG with cited answers},
   url     = {https://github.com/Priyanshugoyal2301/prism},
   license = {MIT}
 }
