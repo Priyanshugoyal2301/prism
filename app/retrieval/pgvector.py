@@ -220,6 +220,8 @@ class PgVectorStore:
 
     def query_text(self, text: str, top_k: int = 20,
                    collection: str | None = None) -> list[RetrievalResult]:
+        from app.query_lang import expand_query
+        text = expand_query(text)
         with self._cursor() as cur:
             cur.execute(FTS_SQL, (text, collection or self.collection,
                                   text, int(top_k)))

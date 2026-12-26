@@ -1,6 +1,25 @@
 # Changelog
 
 ## Unreleased
+- Hindi/Hinglish voice: console language selector (en-IN / hi-IN
+  recognition, matching spoken-answer voice) and Hindi/Hinglish
+  keyword expansion so Hindi questions search English documents.
+- Quality benchmark (`bench/quality.py`, docs/quality.md): 36-question
+  golden set, Recall@5 1.000, citation correctness 36/36, rules-only.
+- OCR verified with real tesseract (image + scanned PDF, searchable).
+- Load fix: session store evicts least-recently-active session at the
+  cap instead of returning HTTP 500 (found at 50-concurrent load,
+  ~288 req/s BM25-only on a 4 vCPU VM, 0 errors after the fix).
+- Dense embedder falls back to fastembed (ONNX BGE, no torch) when
+  sentence-transformers is absent; `DENSE_ENABLED=false` forces
+  BM25-only; same-corpus embeddings are cached in-process.
+- Staging proof recorded (2026-12-27, local Postgres 16 + pgvector
+  0.6 + Redis 7): `bench/staging_proof.py --chunks 50000` —
+  demo corpus in pgvector with expected dense/FTS hits, collection
+  isolation + delete-stale live, 50k generated chunks dense kNN
+  p50 3.27 ms / p95 27.71 ms, FTS p50 95.93 ms / p95 131.86 ms,
+  shared Redis rate limit + session uploads across two replicas.
+  Raw numbers: `bench/staging_results.json`. Kubernetes untested.
 - Security hardening: collection ACLs enforced on every transport
   (HTTP/SSE/late-detail/replay/WebSocket, including session-selected
   collections); registration closed by default in token mode
@@ -18,7 +37,7 @@
   bounded, parser expansion caps tightened (docx/zip/csv), parsing
   runs off the event loop, pgvector re-ingest deletes stale rows,
   and the console token lives in sessionStorage under a hash-based
-  script CSP. 256 tests.
+  script CSP. 257 tests.
 - Per-user accounts & ACLs: register/login, owner-only collections,
   read sharing, anonymous demo unchanged (`ACCOUNTS_PATH` to persist).
 - Scale measurements published (BM25 at 5k/25k/100k chunks, measured).

@@ -274,6 +274,8 @@ def create_app() -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception:
+            import logging
+            logging.getLogger("prism").exception("ask failed")
             raise HTTPException(status_code=500, detail="Internal error.")
 
     @app.post("/ask/late", response_model=AskResponse, tags=["Pipeline"])
@@ -286,6 +288,8 @@ def create_app() -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception:
+            import logging
+            logging.getLogger("prism").exception("ask failed")
             raise HTTPException(status_code=500, detail="Internal error.")
 
 
@@ -751,6 +755,8 @@ def create_app() -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception:
+            import logging
+            logging.getLogger("prism").exception("ask failed")
             raise HTTPException(status_code=500, detail="Internal error.")
 
     # ── Session management ────────────────────────────────────────────────

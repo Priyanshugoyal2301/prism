@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-blue">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green"></a>
-  <img alt="257 tests" src="https://img.shields.io/badge/tests-257%20passing-brightgreen">
+  <img alt="262 tests" src="https://img.shields.io/badge/tests-261%20passing-brightgreen">
   <img alt="No API key required" src="https://img.shields.io/badge/API%20key-not%20required-orange">
   <a href="https://prism-rag.onrender.com"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-blueviolet"></a>
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-ff69b4"></a>
@@ -212,10 +212,17 @@ privacy-safe opt-in audit log, graceful shutdown, index warmup, and
 Kubernetes manifests in `k8s/`. Guides: [docs/production.md](docs/production.md),
 [docs/scaling.md](docs/scaling.md).
 
-Honest status: the production layer is code-complete and tested against
-fake DB/Redis layers (257 tests); it has **not** been load-tested
-against live Postgres/Redis/a cluster in CI. Stage it — schema, ingest,
-recall, `bench/load.py` — before trusting it with real traffic.
+Honest status: the production layer was staging-proven locally on
+2026-12-27 against real Postgres 16 + pgvector 0.6 and Redis 7
+(`bench/staging_proof.py --chunks 50000`, raw numbers in
+`bench/staging_results.json`): demo corpus ingested into pgvector with
+expected dense/FTS top hits, collection isolation and delete-stale
+verified live, 50,000 generated load-test chunks queried at dense kNN
+p50 3.27 ms / p95 27.71 ms and FTS p50 95.93 ms / p95 131.86 ms
+(single local machine; ingest 18.9 chunks/s, CPU-embedding-bound), and
+two Redis-backed replicas sharing one rate limit and session uploads.
+No Kubernetes cluster has been tested, and CI still uses fake DB/Redis
+layers — stage it on your own infrastructure before real traffic.
 Unset `DATABASE_URL`/`REDIS_URL` and prism is the in-memory demo again.
 
 ## How it works
@@ -381,7 +388,8 @@ More: [docs/faq.md](docs/faq.md).
 - [x] Incremental indexing, Markdown/PDF answer export
 - [x] Sample-corpus playground picker (demo-document libraries; free-tier wake wait remains)
 - [x] Measured BM25 scale numbers at 5k/25k/100k chunks (docs/scaling.md)
-- [ ] pgvector/Redis/k8s load-tested live at 50k+ chunks (staging proof pending — no Docker/Postgres/Redis on the build machine)
+- [x] pgvector/Redis staging-proven locally at 50k generated chunks (2026-12-27, `bench/staging_results.json`)
+- [ ] Kubernetes cluster load test (manifests ship; no cluster tested yet)
 
 Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
@@ -389,7 +397,7 @@ Detail and rationale: [docs/roadmap.md](docs/roadmap.md).
 
 Small, focused pull requests are the fastest to merge. The ground rules in
 one line each: citations are sacred, degrade don't die, honest numbers, no
-secrets in the repo. Setup, tests (256 of them — `pytest -q`) and the full
+secrets in the repo. Setup, tests (262 of them — `pytest -q`) and the full
 rules: [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature ideas use
 the [issue templates](https://github.com/Priyanshugoyal2301/prism/issues/new/choose).
 

@@ -356,10 +356,23 @@ class SessionStore:
         with self._lock:
             self._evict_expired()
             if session_id not in self._sessions:
-                if len(self._sessions) >= self._max_sessions:
-                    raise RuntimeError(
-                        f"Maximum concurrent sessions ({self._max_sessions}) reached."
-                    )
+                while len(self._sessions) >= self._max_sessions and self._sessions:
+                    # Evict the least-recently-active session (persisted
+                    # first, so Redis-backed deploys can restore it)
+                    # instead of failing new users with a 500.
+                    oldest = min(
+                        self._sessions,
+                        key=lambda sid: max(
+                            self._sessions[sid].created_at,
+                            self._sessions[sid].last_answer_t,
+                            self._sessions[sid].last_retrieval_t))
+                    evicted = self._sessions.pop(oldest)
+                    try:
+                        self.backend.save(
+                            oldest, evicted.to_state().model_dump(),
+                            evicted.ttl_s)
+                    except Exception:
+                        pass
                 restored = None
                 raw = self.backend.load(session_id)
                 if raw:

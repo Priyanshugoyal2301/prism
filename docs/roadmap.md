@@ -34,7 +34,7 @@ tested, not when they're demoed once.
   slim BM25-only image for 512 MB instances
 - [x] **Telemetry & metrics** — per-stage structured events, `/metrics`
   aggregates, replayable scenarios, latency benchmark
-- [x] **Test suite** — 232 tests (`pytest -q`)
+- [x] **Test suite** — 262 tests, 261 passing + 1 skipped (`pytest -q`)
 
 ## Next
 
@@ -58,16 +58,22 @@ tested, not when they're demoed once.
 
 ## Later
 
-- [ ] **pgvector at scale, proven** — adapter, schema and mocked tests
-  ship today (`DATABASE_URL`); load-test past ~50k chunks and wire dense
-  queries through it in multi-instance deployments
+- [x] **pgvector at scale, proven locally** — recorded run 2026-12-27
+  against local Postgres 16 + pgvector 0.6 (`bench/staging_proof.py
+  --chunks 50000`, raw numbers in `bench/staging_results.json`):
+  50,000 generated load-test chunks (labelled generated, not real
+  documents) ingested at 18.9 chunks/s on CPU (embedding-bound);
+  dense kNN top-20 p50 3.27 ms / p95 27.71 ms, FTS p50 95.93 ms /
+  p95 131.86 ms (n=50 each, single local instance). Multi-instance
+  dense routing and any Kubernetes cluster remain untested.
 - [x] **More ingest formats** — Notion export (md/html pages + CSV
   databases) and Confluence export (HTML pages / entities.xml) zip
   ingestion with path-traversal and zip-bomb guards. OCR for scans is
   wired as an optional hook that requires a `tesseract` install
   (`apt install tesseract-ocr`); without it, image/scanned uploads fail
   with install instructions instead of silently returning nothing.
-  OCR is implemented but not yet verified on a machine with tesseract.
+  OCR verified locally with tesseract 5.3.4 (2026-12-26): image and
+  scanned-PDF text extracted exactly and searchable after ingest.
 - [x] **Per-user collections** — real accounts on top of named
   collections + token scoping (see Next, above)
 - [x] **Incremental indexing** — add/update/delete documents in a
@@ -98,7 +104,7 @@ your own documents. Measured pain reports move items up this list faster
 than anything else.
 
 
-## Production layer (done in code, staging pending)
+## Production layer (locally staging-proven 2026-12-27; cluster pending)
 
 - [x] pgvector fully wired: ingest `--to-db`, dense kNN + FTS leg,
   pooling, collection-scoped SQL, init/ping/count CLI
@@ -111,7 +117,26 @@ than anything else.
   documents live in Redis (fake-Redis tested); in-memory fallback
   otherwise. Session *selection* is still per-process — ask with an
   explicit collection or keep sessions sticky.
-- [ ] Live staging proof: Postgres/Redis/cluster load test at 50k+ chunks
-  against real services. Blocked on this build machine (no Docker,
-  Postgres, or Redis available); the adapter, schema, and fake-backed
-  tests ship, the live numbers do not exist yet.
+- [x] Live staging proof (local, 2026-12-27): `bench/staging_proof.py
+  --chunks 50000` against real local Postgres 16 + pgvector 0.6 and
+  Redis 7. Demo corpus (216 docs / 642 chunks) ingested into pgvector;
+  dense + FTS top hits matched expected documents (leave -> KB_HR_001,
+  salary -> KB_HR_005); empty-collection isolation returned 0 hits;
+  delete-stale re-ingest removed the probe document from search;
+  50,000 generated chunks: dense kNN p50 3.27 ms / p95 27.71 ms,
+  FTS p50 95.93 ms / p95 131.86 ms (n=50); two independent Redis
+  limiters enforced one shared limit (allow, allow, allow, deny at
+  limit 3) and a session upload saved via one store was visible via
+  the other. Raw: `bench/staging_results.json`. Limits: single local
+  machine, generated load data, ingest is CPU-embedding-bound
+  (18.9 chunks/s); no Kubernetes cluster has been tested.
+- [x] **Hindi/Hinglish voice** — console voice-language selector
+  (English / Hindi-Hinglish, hi-IN recognition + matching TTS voice);
+  Hindi and Hinglish questions are keyword-expanded to English
+  document terms (`app/query_lang.py`), so "meri chhutti kitni hai"
+  and "मेरी छुट्टी कितनी है" retrieve the leave policy. It is a
+  keyword bridge, not translation; answers stay in the documents'
+  language.
+- [x] **Quality benchmark** — 36-question golden set, Recall@1 0.972,
+  Recall@5 1.000, citation correctness 36/36 (rules-only, BM25,
+  demo corpus; method and limits in [quality.md](quality.md)).

@@ -56,6 +56,7 @@ class Settings(BaseSettings):
 
     # ── Retrieval ─────────────────────────────────────────────────────────────
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    dense_enabled: bool = True  # DENSE_ENABLED=false -> BM25-only (slim/tests)
     faiss_index_type: str = "flat"
     bm25_k1: float = 1.5
     bm25_b: float = 0.75

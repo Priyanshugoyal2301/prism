@@ -34,8 +34,15 @@ class EmbeddingModel:
     def _load(self) -> None:
         if self._model is not None:
             return
-        from sentence_transformers import SentenceTransformer
-        self._model = SentenceTransformer(self._model_name)
+        try:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(self._model_name)
+            self._backend = "sentence-transformers"
+        except ImportError:
+            # Lighter ONNX runtime, same BGE weights, no torch needed.
+            from fastembed import TextEmbedding
+            self._model = TextEmbedding(model_name=self._model_name)
+            self._backend = "fastembed"
         self.available = True
         self.unavailable_reason = ""
 
@@ -46,6 +53,13 @@ class EmbeddingModel:
             prefix = ("Represent this question for searching relevant passages: "
                       if is_query else "Represent this sentence: ")
             texts = [prefix + t for t in texts]
+        if getattr(self, "_backend", "") == "fastembed":
+            out = []
+            for v in self._model.embed(texts, batch_size=self._batch):
+                arr = np.asarray(v, dtype="float32")
+                norm = float(np.linalg.norm(arr)) or 1.0
+                out.append((arr / norm).tolist())
+            return out
         vecs = self._model.encode(
             texts, batch_size=self._batch, show_progress_bar=len(texts) > 500,
             normalize_embeddings=True, convert_to_numpy=True)
@@ -57,6 +71,7 @@ class EmbeddingModel:
 
 
 _embedder: Optional[EmbeddingModel] = None
+_EMBED_CACHE: dict = {}
 
 
 def get_embedder() -> EmbeddingModel:
@@ -105,9 +120,13 @@ class DenseIndex:
             self.unavailable_reason = "empty corpus"
             print("[DenseIndex] No chunks; dense retrieval unavailable.")
             return
+        if not get_settings().dense_enabled:
+            self.available = False
+            self.unavailable_reason = "dense disabled (DENSE_ENABLED=false)"
+            return
         try:
             import faiss
-            self._load_model()
+            get_embedder()._load()
         except Exception as e:
             self.available = False
             self.unavailable_reason = f"{type(e).__name__}: {e}"
@@ -118,17 +137,19 @@ class DenseIndex:
         texts = [c.text for c in chunks]
         print(f"[DenseIndex] Encoding {len(texts)} chunks...")
         t0 = time.perf_counter()
-        # BGE-small benefits from the instruction prefix for retrieval
-        texts_with_prefix = [f"Represent this sentence: {t}" if "bge" in self._model_name.lower() else t
-                             for t in texts]
-        embeddings = self._model.encode(
-            texts_with_prefix,
-            batch_size=64,
-            show_progress_bar=len(texts) > 100,
-            normalize_embeddings=True,  # L2-norm → cosine via IP
-            convert_to_numpy=True,
-        )
-        self._embeddings = embeddings.astype(np.float32)
+        import hashlib
+        cache_key = hashlib.md5(
+            (self._model_name + "\n" + "\n".join(
+                c.chunk_id + ":" + c.text for c in chunks)).encode()).hexdigest()
+        cached = _EMBED_CACHE.get(cache_key)
+        if cached is not None:
+            embeddings = cached
+        else:
+            embeddings = np.asarray(get_embedder().embed_texts(texts),
+                                    dtype=np.float32)
+            _EMBED_CACHE.clear()
+            _EMBED_CACHE[cache_key] = embeddings
+        self._embeddings = embeddings
         print(f"[DenseIndex] Encoded in {(time.perf_counter()-t0):.2f}s")
 
         # Build FAISS index
@@ -145,31 +166,20 @@ class DenseIndex:
     def embed_query(self, text: str) -> np.ndarray:
         """Embed a single query string. Raises if dense is unavailable;
         callers (drift, orthogonality) treat that as signal-absent."""
-        if not self.available and self._model is None:
-            # FAISS may be missing while the embedder itself works
-            # (pgvector path); try loading the model before giving up.
-            try:
-                self._load_model()
-            except Exception:
-                raise RuntimeError(
-                    f"Dense index unavailable: {self.unavailable_reason}") from None
-        prefix = "Represent this question for searching relevant passages: " if "bge" in self._model_name.lower() else ""
-        vec = self._model.encode(
-            [prefix + text],
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-        )
-        return vec[0].astype(np.float32)
+        if not get_settings().dense_enabled:
+            raise RuntimeError("Dense index unavailable: dense disabled")
+        if not self.available and self.unavailable_reason in (
+                "empty corpus", "not built yet"):
+            raise RuntimeError(
+                f"Dense index unavailable: {self.unavailable_reason}")
+        try:
+            return get_embedder().embed_query(text)
+        except Exception:
+            raise RuntimeError(
+                f"Dense index unavailable: {self.unavailable_reason}") from None
 
     def embed_texts(self, texts: list[str]) -> list:
-        self._load_model()
-        prefix = "Represent this sentence: " if "bge" in self._model_name.lower() else ""
-        vecs = self._model.encode(
-            [prefix + t for t in texts],
-            batch_size=get_settings().embedding_batch_size,
-            show_progress_bar=len(texts) > 500,
-            normalize_embeddings=True, convert_to_numpy=True)
-        return [v.astype(np.float32).tolist() for v in vecs]
+        return get_embedder().embed_texts(texts)
 
     def query(self, text: str, top_k: int = 20) -> list[RetrievalResult]:
         """Return top-k chunks ranked by cosine similarity."""

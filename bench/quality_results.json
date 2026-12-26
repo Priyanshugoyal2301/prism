@@ -1,0 +1,705 @@
+{
+  "summary": {
+    "questions": 36,
+    "chunks": 642,
+    "recall_at_1": 0.9722,
+    "recall_at_5": 1.0,
+    "citation_correct": 1.0,
+    "answered": 36,
+    "claims_total": 49,
+    "claims_supported_share": 1.0,
+    "mode": "rules-only, BM25 leg (dense only if installed)"
+  },
+  "rows": [
+    {
+      "q": "How many earned leaves are credited each month and what is the carry-forward cap?",
+      "expected": [
+        "KB_HR_001"
+      ],
+      "top5": [
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_001",
+        "Doc_06"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_001"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the casual leave and sick leave rules?",
+      "expected": [
+        "KB_HR_002"
+      ],
+      "top5": [
+        "KB_HR_002",
+        "KB_HR_002",
+        "KB_HR_002",
+        "KB_HR_003",
+        "KB_HR_001"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_002",
+        "KB_HR_003"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How much maternity and paternity leave do employees get?",
+      "expected": [
+        "KB_HR_003"
+      ],
+      "top5": [
+        "KB_HR_003",
+        "KB_HR_003",
+        "Doc_06",
+        "KB_SAL_009",
+        "Doc_06"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_003"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How many days of bereavement leave are allowed?",
+      "expected": [
+        "KB_HR_004"
+      ],
+      "top5": [
+        "KB_HR_004",
+        "KB_HR_004",
+        "KB_HR_004",
+        "KB_IT_015",
+        "KB_HR_018"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_004"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "When is salary credited and how do I access my payslip?",
+      "expected": [
+        "KB_HR_005"
+      ],
+      "top5": [
+        "KB_HR_005",
+        "KB_HR_005",
+        "KB_FIN_018",
+        "KB_FIN_006",
+        "KB_FIN_006"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_005",
+        "KB_IT_012"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How do provident fund contributions and UAN work?",
+      "expected": [
+        "KB_HR_006"
+      ],
+      "top5": [
+        "KB_HR_006",
+        "KB_HR_006",
+        "KB_HR_006",
+        "KB_HR_006",
+        "Doc_06"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_006"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "Who is eligible for ESI coverage?",
+      "expected": [
+        "KB_HR_007"
+      ],
+      "top5": [
+        "KB_HR_007",
+        "KB_HR_007",
+        "KB_HR_007",
+        "KB_ENG_011",
+        "Doc_04"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_007"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "When am I eligible for gratuity and how is it calculated?",
+      "expected": [
+        "KB_HR_008"
+      ],
+      "top5": [
+        "KB_HR_008",
+        "KB_HR_008",
+        "KB_HR_008",
+        "Doc_04",
+        "Doc_05"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_008"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How does the annual appraisal cycle and ratings work?",
+      "expected": [
+        "KB_HR_009"
+      ],
+      "top5": [
+        "KB_HR_009",
+        "KB_HR_009",
+        "KB_HR_009",
+        "Doc_17",
+        "Doc_06"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_009"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is a performance improvement plan?",
+      "expected": [
+        "KB_HR_011"
+      ],
+      "top5": [
+        "KB_HR_011",
+        "KB_HR_011",
+        "Doc_17",
+        "Doc_17",
+        "KB_ENG_016"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_011"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the POSH policy and internal committee process?",
+      "expected": [
+        "KB_HR_012"
+      ],
+      "top5": [
+        "KB_HR_012",
+        "KB_HR_012",
+        "KB_HR_012",
+        "KB_HR_012",
+        "Doc_10"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_012"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How does the employee referral bonus scheme work?",
+      "expected": [
+        "KB_HR_013"
+      ],
+      "top5": [
+        "KB_HR_013",
+        "KB_HR_013",
+        "KB_HR_013",
+        "KB_SAL_020",
+        "KB_SAL_020"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_013"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the notice period and exit formalities?",
+      "expected": [
+        "KB_HR_015"
+      ],
+      "top5": [
+        "KB_HR_015",
+        "KB_HR_015",
+        "KB_HR_015",
+        "KB_HR_015",
+        "KB_SAL_008"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_015"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the full and final settlement timelines?",
+      "expected": [
+        "KB_HR_016"
+      ],
+      "top5": [
+        "KB_HR_016",
+        "KB_HR_016",
+        "KB_HR_016",
+        "Doc_02",
+        "KB_IT_009"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_016"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How long is the probation period before confirmation?",
+      "expected": [
+        "KB_HR_017"
+      ],
+      "top5": [
+        "KB_HR_017",
+        "KB_HR_017",
+        "KB_HR_017",
+        "KB_HR_017",
+        "Doc_15"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_017"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the work from home and hybrid attendance policy?",
+      "expected": [
+        "KB_HR_018"
+      ],
+      "top5": [
+        "Doc_06",
+        "KB_HR_018",
+        "KB_HR_018",
+        "Doc_06",
+        "Doc_10"
+      ],
+      "recall_at_1": false,
+      "recall_at_5": true,
+      "cited_docs": [
+        "Doc_06",
+        "KB_HR_018"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the learning and development budget?",
+      "expected": [
+        "KB_HR_020"
+      ],
+      "top5": [
+        "KB_HR_020",
+        "KB_HR_020",
+        "KB_HR_020",
+        "Doc_10",
+        "KB_ENG_004"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_020"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What does group health insurance cover for dependants?",
+      "expected": [
+        "KB_HR_021"
+      ],
+      "top5": [
+        "KB_HR_021",
+        "KB_HR_021",
+        "KB_HR_021",
+        "Doc_18",
+        "Doc_18"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_021"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How do I set up VPN access and troubleshoot it?",
+      "expected": [
+        "KB_IT_001",
+        "Doc_14"
+      ],
+      "top5": [
+        "Doc_14",
+        "KB_IT_001",
+        "KB_IT_001",
+        "Doc_14",
+        "Doc_07"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "Doc_14"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the laptop refresh and replacement cycle?",
+      "expected": [
+        "KB_IT_002"
+      ],
+      "top5": [
+        "KB_IT_002",
+        "KB_IT_002",
+        "KB_IT_002",
+        "Doc_07",
+        "Doc_07"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_002"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the password policy and account lockout rule?",
+      "expected": [
+        "KB_IT_003"
+      ],
+      "top5": [
+        "KB_IT_003",
+        "KB_IT_003",
+        "KB_FIN_019",
+        "KB_FIN_019",
+        "KB_FIN_019"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_003"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How do I request software and licence approval?",
+      "expected": [
+        "KB_IT_004"
+      ],
+      "top5": [
+        "KB_IT_004",
+        "KB_IT_004",
+        "KB_IT_004",
+        "Doc_07",
+        "KB_IT_004"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_004"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the IT incident priorities and SLA matrix?",
+      "expected": [
+        "KB_IT_005"
+      ],
+      "top5": [
+        "KB_IT_005",
+        "KB_IT_005",
+        "KB_IT_005",
+        "KB_IT_005",
+        "KB_SUP_004"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_005"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How do I enrol in multi-factor authentication?",
+      "expected": [
+        "KB_IT_007"
+      ],
+      "top5": [
+        "KB_IT_007",
+        "KB_IT_007",
+        "KB_IT_007",
+        "KB_IT_007",
+        "Doc_14"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_007"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the office Wi-Fi and guest network access?",
+      "expected": [
+        "KB_IT_008"
+      ],
+      "top5": [
+        "KB_IT_008",
+        "KB_IT_008",
+        "KB_IT_008",
+        "Doc_14",
+        "Doc_16"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_008"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How does data backup and file recovery work?",
+      "expected": [
+        "KB_IT_014"
+      ],
+      "top5": [
+        "KB_IT_014",
+        "KB_IT_014",
+        "KB_IT_014",
+        "KB_SUP_009",
+        "KB_SUP_009"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_014"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the helpdesk hours and escalation path?",
+      "expected": [
+        "KB_IT_020"
+      ],
+      "top5": [
+        "KB_IT_020",
+        "KB_IT_020",
+        "KB_SAL_015",
+        "KB_IT_005",
+        "KB_IT_005"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_IT_020"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the vendor invoice submission requirements?",
+      "expected": [
+        "KB_FIN_001"
+      ],
+      "top5": [
+        "KB_FIN_001",
+        "KB_FIN_001",
+        "KB_FIN_001",
+        "KB_FIN_001",
+        "Doc_08"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_FIN_001"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What is the vendor payment cycle and terms?",
+      "expected": [
+        "KB_FIN_002"
+      ],
+      "top5": [
+        "KB_FIN_002",
+        "KB_FIN_002",
+        "KB_FIN_002",
+        "Doc_08",
+        "KB_SEC_004"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_FIN_002"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How do purchase orders and three-way match work?",
+      "expected": [
+        "KB_FIN_003"
+      ],
+      "top5": [
+        "KB_FIN_003",
+        "KB_FIN_003",
+        "KB_FIN_003",
+        "Doc_08",
+        "Doc_02"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "Doc_08",
+        "KB_FIN_003"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "What are the TDS deduction rates and certificates?",
+      "expected": [
+        "KB_FIN_005"
+      ],
+      "top5": [
+        "KB_FIN_005",
+        "KB_FIN_005",
+        "KB_FIN_005",
+        "KB_SUP_017",
+        "KB_SUP_017"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_FIN_005"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How does GST input credit reconciliation work?",
+      "expected": [
+        "KB_FIN_006"
+      ],
+      "top5": [
+        "KB_FIN_006",
+        "KB_FIN_006",
+        "KB_FIN_006",
+        "KB_FIN_018",
+        "KB_FIN_018"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_FIN_006"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "Where can customer workshops be booked in Pune and how many people fit?",
+      "expected": [
+        "Doc_01"
+      ],
+      "top5": [
+        "Doc_01",
+        "Doc_01",
+        "Doc_11",
+        "Doc_13",
+        "KB_SAL_004"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "Doc_01"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "How many earned leaves carry forward?",
+      "expected": [
+        "KB_HR_001"
+      ],
+      "top5": [
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_007"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_001"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "VPN not connecting, how to fix remote access?",
+      "expected": [
+        "KB_IT_001",
+        "Doc_14"
+      ],
+      "top5": [
+        "Doc_14",
+        "Doc_14",
+        "KB_IT_001",
+        "KB_IT_001",
+        "KB_IT_018"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "Doc_14"
+      ],
+      "citation_correct": true
+    },
+    {
+      "q": "When will my full and final settlement be paid after exit?",
+      "expected": [
+        "KB_HR_016"
+      ],
+      "top5": [
+        "KB_HR_016",
+        "KB_HR_016",
+        "KB_HR_016",
+        "Doc_05",
+        "KB_HR_015"
+      ],
+      "recall_at_1": true,
+      "recall_at_5": true,
+      "cited_docs": [
+        "KB_HR_016"
+      ],
+      "citation_correct": true
+    }
+  ]
+}

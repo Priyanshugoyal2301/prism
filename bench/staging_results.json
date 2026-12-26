@@ -1,0 +1,94 @@
+{
+  "demo_ingest": {
+    "docs": 216,
+    "chunks": 642,
+    "seconds": 150.56
+  },
+  "demo_checks": [
+    {
+      "q": "earned leave carry forward cap",
+      "expected": "KB_HR_001",
+      "dense_top5": [
+        "KB_HR_001",
+        "KB_FIN_021",
+        "KB_FIN_005",
+        "KB_HR_001",
+        "KB_FIN_021"
+      ],
+      "fts_top5": [
+        "KB_HR_001",
+        "KB_HR_001",
+        "KB_HR_001"
+      ]
+    },
+    {
+      "q": "salary credited payslip access",
+      "expected": "KB_HR_005",
+      "dense_top5": [
+        "KB_HR_005",
+        "KB_HR_019",
+        "KB_HR_020",
+        "KB_HR_001",
+        "KB_FIN_021"
+      ],
+      "fts_top5": [
+        "KB_HR_005",
+        "KB_HR_005"
+      ]
+    },
+    {
+      "q": "VPN access troubleshooting",
+      "expected": null,
+      "dense_top5": [
+        "Doc_14",
+        "Doc_07",
+        "KB_IT_001",
+        "Doc_14",
+        "KB_IT_013"
+      ],
+      "fts_top5": [
+        "KB_IT_001",
+        "KB_IT_001",
+        "Doc_14"
+      ]
+    }
+  ],
+  "collection_isolation_empty_hits": 0,
+  "delete_stale": {
+    "before": [
+      "Probe_A"
+    ],
+    "after_reingest_without_doc": [],
+    "probe_count": 1
+  },
+  "scale": {
+    "generated_chunks": 50000,
+    "ingest_seconds": 2644.0,
+    "chunks_per_second": 18.9,
+    "dense_knn_ms": {
+      "p50": 3.27,
+      "p95": 27.71,
+      "n": 50
+    },
+    "fts_ms": {
+      "p50": 95.93,
+      "p95": 131.86,
+      "n": 50
+    }
+  },
+  "redis_rate_limit": {
+    "limiter_a": "redis",
+    "limiter_b": "redis",
+    "allow_sequence_limit_3": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "redis_session_upload": {
+    "store_a": "redis",
+    "store_b": "redis",
+    "visible_on_other_replica": true
+  }
+}

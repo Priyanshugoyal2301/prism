@@ -619,6 +619,13 @@ textarea.listening{border-color:var(--signal);outline:2px solid rgba(217,72,28,.
           <label class="speak-toggle" id="speakToggleWrap" title="Read the finished answer aloud">
             <input type="checkbox" id="speakToggle"> Speak answer
           </label>
+          <label class="speak-toggle" title="Language you speak in — Hindi questions search English documents too">
+            Voice
+            <select id="voiceLang" aria-label="Voice language">
+              <option value="en-IN">English</option>
+              <option value="hi-IN">Hindi / Hinglish</option>
+            </select>
+          </label>
           <span class="voice-live" id="voiceLive" role="status" aria-live="polite"><span class="vl-dot" aria-hidden="true"></span><span id="voiceLiveText">Searching while you speak…</span></span>
           <span class="voice-note" id="voiceNote" role="status" aria-live="polite"></span>
         </div>
@@ -961,7 +968,7 @@ var els = {
   benchBar: $("benchBar"), benchBarBtn: $("benchBarBtn"),
   micBtn: $("micBtn"), micLabel: $("micLabel"), voiceNote: $("voiceNote"),
   voiceLive: $("voiceLive"), voiceLiveText: $("voiceLiveText"),
-  speakToggle: $("speakToggle"), speakToggleWrap: $("speakToggleWrap")
+  speakToggle: $("speakToggle"), speakToggleWrap: $("speakToggleWrap"), voiceLang: $("voiceLang")
 };
 
 /* voice input state (Web Speech API; chunks reuse sendChunk below) */
@@ -2340,11 +2347,24 @@ function maybeSpeakAnswer(answer) {
   cancelSpeech();
   try {
     var utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-IN";
+    utter.lang = (els.voiceLang && els.voiceLang.value) || "en-IN";
+    try {
+      var voices = window.speechSynthesis.getVoices() || [];
+      var match = voices.filter(function (v) { return v.lang === utter.lang; })[0] ||
+                  voices.filter(function (v) { return v.lang && v.lang.indexOf(utter.lang.slice(0, 2)) === 0; })[0];
+      if (match) utter.voice = match;
+    } catch (e) {}
     utter.rate = 1.02;
     window.speechSynthesis.speak(utter);
   } catch (e) { /* speech is a nicety; never break the bench */ }
 }
+try {
+  var savedLang = window.localStorage.getItem("prism-voice-lang");
+  if (savedLang && els.voiceLang) els.voiceLang.value = savedLang;
+} catch (e) {}
+if (els.voiceLang) els.voiceLang.addEventListener("change", function () {
+  try { window.localStorage.setItem("prism-voice-lang", els.voiceLang.value); } catch (e) {}
+});
 els.speakToggle.addEventListener("change", function () {
   if (!els.speakToggle.checked) cancelSpeech();
 });
@@ -2613,7 +2633,7 @@ function startVoice() {
 
   var rec = new SpeechCtor();
   recognition = rec;
-  rec.lang = "en-IN";
+  rec.lang = (els.voiceLang && els.voiceLang.value) || "en-IN";
   rec.continuous = true;
   rec.interimResults = true;
   rec.maxAlternatives = 1;
@@ -2662,7 +2682,7 @@ function startVoice() {
   rec.onend = function () { if (voiceActive) finalizeVoice(); };
   try {
     rec.start();
-    logEvent("voice", "listening · en-IN · live fetch via " + voiceTransport +
+    logEvent("voice", "listening · " + rec.lang + " · live fetch via " + voiceTransport +
       " · documents fetch while speaking, no send step");
     armSilenceTimer(8000); /* no speech at all: give up gracefully */
   } catch (e) {

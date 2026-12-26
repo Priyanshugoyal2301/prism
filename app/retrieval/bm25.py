@@ -72,7 +72,8 @@ class BM25Index:
         """Return top-k chunks ranked by BM25 score."""
         if self._index is None or not self._chunks:
             return []
-        query_tokens = _tokenize(text)
+        from app.query_lang import expand_query
+        query_tokens = _tokenize(expand_query(text))
         if not query_tokens:
             return []
 
